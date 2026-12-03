@@ -86,6 +86,11 @@ class course_factory {
             $existingshortnames[$row->shortname] = true;
         }
 
+        // The site default may legitimately be 0 (only the General section), so only a
+        // missing setting falls back to 4.
+        $sitesections = get_config('moodlecourse', 'numsections');
+        $numsections  = $sitesections === false ? 4 : (int) $sitesections;
+
         for ($i = 1; $i <= $labcount; $i++) {
             $labnum  = $existingcount + $i;
             $labname = sprintf('%s %02d', $batch->nameprefix, $labnum);
@@ -105,7 +110,7 @@ class course_factory {
             $coursedata->shortname  = $shortname;
             $coursedata->category   = $batch->categoryid;
             $coursedata->format     = 'topics';
-            $coursedata->numsections = (int) get_config('moodlecourse', 'numsections') ?: 4;
+            $coursedata->numsections = $numsections;
             $coursedata->visible    = 1;
 
             $course = create_course($coursedata);

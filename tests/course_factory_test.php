@@ -126,4 +126,22 @@ final class course_factory_test extends advanced_testcase {
         $this->expectException(\moodle_exception::class);
         (new course_factory())->create_labs($batchid, course_factory::MAX_LABS + 1);
     }
+
+    /**
+     * Labs follow the site's default number of sections, including 0 (only the General
+     * section), which must not be replaced by any other value.
+     */
+    public function test_create_labs_follows_the_site_number_of_sections(): void {
+        global $DB;
+
+        ['batchid' => $batchid] = $this->create_batch();
+
+        set_config('numsections', 0, 'moodlecourse');
+        [$nosections] = (new course_factory())->create_labs($batchid, 1);
+        $this->assertEquals(1, $DB->count_records('course_sections', ['course' => $nosections]));
+
+        set_config('numsections', 2, 'moodlecourse');
+        [$twosections] = (new course_factory())->create_labs($batchid, 1);
+        $this->assertEquals(3, $DB->count_records('course_sections', ['course' => $twosections]));
+    }
 }
