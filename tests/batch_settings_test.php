@@ -87,4 +87,49 @@ final class batch_settings_test extends advanced_testcase {
         $this->assertSame(2, $effective->lifecycleaction);
         $this->assertSame(0, $effective->warningdays);
     }
+
+    /**
+     * A site warning setting of 0 turns the warning emails off, so the inherited default
+     * stays 0 rather than falling back to any other value.
+     */
+    public function test_site_defaults_keep_warning_days_zero(): void {
+        set_config('warning_days_before', 0, 'local_virtuallab');
+
+        $this->assertSame(0, batch_settings::site_defaults()->warningdays);
+        $this->assertSame(0, batch_settings::effective((object) ['warningdays' => null])->warningdays);
+    }
+
+    /**
+     * A missing slot holders setting, or one below 1 saved before the setting was
+     * validated, falls back to the default instead of marking every lab as full.
+     */
+    public function test_unusable_max_teachers_falls_back_to_the_default(): void {
+        unset_config('max_teachers_per_lab', 'local_virtuallab');
+        $this->assertSame(batch_settings::DEFAULT_MAX_TEACHERS, batch_settings::site_defaults()->maxteachers);
+
+        foreach (['0', '-1'] as $legacy) {
+            set_config('max_teachers_per_lab', $legacy, 'local_virtuallab');
+            $this->assertSame(batch_settings::DEFAULT_MAX_TEACHERS, batch_settings::site_defaults()->maxteachers);
+        }
+    }
+
+    /**
+     * The admin setting accepts only whole numbers from 1 up.
+     */
+    public function test_max_teachers_setting_accepts_only_positive_numbers(): void {
+        global $CFG;
+        // Moodle 4.5 does not load the admin library in the PHPUnit bootstrap.
+        require_once($CFG->libdir . '/adminlib.php');
+
+        $this->setAdminUser();
+        $setting = admin_get_root(true, true)->locate('local_virtuallab')
+            ->settings->{'local_virtuallabmax_teachers_per_lab'};
+
+        foreach (['1', '3', '25'] as $valid) {
+            $this->assertTrue($setting->validate($valid), "should accept $valid");
+        }
+        foreach (['0', '-1', '03', '1.5', 'abc', ''] as $invalid) {
+            $this->assertIsString($setting->validate($invalid), "should reject '$invalid'");
+        }
+    }
 }

@@ -39,8 +39,9 @@ if ($hassiteconfig) {
         'local_virtuallab/max_teachers_per_lab',
         get_string('settings_max_teachers', 'local_virtuallab'),
         get_string('settings_max_teachers_desc', 'local_virtuallab'),
-        3,
-        PARAM_INT
+        \local_virtuallab\local\batch_settings::DEFAULT_MAX_TEACHERS,
+        \local_virtuallab\local\batch_settings::POSITIVE_INT_REGEX,
+        5
     ));
 
     $settings->add(new admin_setting_heading(

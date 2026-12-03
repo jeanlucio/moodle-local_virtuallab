@@ -30,6 +30,34 @@ namespace local_virtuallab\local;
  * A NULL (or empty) override on the batch means "use the global default".
  */
 class batch_settings {
+    /** @var int Slot holders per lab when the site setting is missing or unusable. */
+    public const DEFAULT_MAX_TEACHERS = 3;
+
+    /** @var string Validation for the slot holders settings: a whole number from 1 up. */
+    public const POSITIVE_INT_REGEX = '/^[1-9][0-9]*$/';
+
+    /**
+     * Returns the global defaults a batch inherits when it has no override.
+     *
+     * This is the single place that reads them, shared by effective() and the batch form's
+     * "default" hints, so the hint always shows the value a batch actually inherits.
+     *
+     * @return \stdClass Object with maxteachers, lifecyclemonths, lifecycleaction and warningdays.
+     */
+    public static function site_defaults(): \stdClass {
+        // A value below 1 would mark every lab as full. The setting now refuses it, but one
+        // saved before that falls back to the default, like a missing setting.
+        $maxteachers = (int) get_config('local_virtuallab', 'max_teachers_per_lab');
+
+        return (object) [
+            'maxteachers'     => $maxteachers >= 1 ? $maxteachers : self::DEFAULT_MAX_TEACHERS,
+            'lifecyclemonths' => (int) get_config('local_virtuallab', 'lifecycle_months'),
+            'lifecycleaction' => (int) get_config('local_virtuallab', 'lifecycle_action'),
+            // 0 is a valid value here: it turns the warning emails off.
+            'warningdays'     => (int) get_config('local_virtuallab', 'warning_days_before'),
+        ];
+    }
+
     /**
      * Returns the effective settings for a batch, falling back to global defaults.
      *
@@ -37,23 +65,13 @@ class batch_settings {
      * @return \stdClass Object with maxteachers, lifecyclemonths, lifecycleaction and warningdays.
      */
     public static function effective(\stdClass $batch): \stdClass {
+        $defaults = self::site_defaults();
+
         return (object) [
-            'maxteachers'     => self::resolve(
-                $batch->maxteachers ?? null,
-                (int) (get_config('local_virtuallab', 'max_teachers_per_lab') ?: 3)
-            ),
-            'lifecyclemonths' => self::resolve(
-                $batch->lifecyclemonths ?? null,
-                (int) get_config('local_virtuallab', 'lifecycle_months')
-            ),
-            'lifecycleaction' => self::resolve(
-                $batch->lifecycleaction ?? null,
-                (int) get_config('local_virtuallab', 'lifecycle_action')
-            ),
-            'warningdays'     => self::resolve(
-                $batch->warningdays ?? null,
-                (int) get_config('local_virtuallab', 'warning_days_before')
-            ),
+            'maxteachers'     => self::resolve($batch->maxteachers ?? null, $defaults->maxteachers),
+            'lifecyclemonths' => self::resolve($batch->lifecyclemonths ?? null, $defaults->lifecyclemonths),
+            'lifecycleaction' => self::resolve($batch->lifecycleaction ?? null, $defaults->lifecycleaction),
+            'warningdays'     => self::resolve($batch->warningdays ?? null, $defaults->warningdays),
         ];
     }
 

@@ -24,6 +24,8 @@
 
 namespace local_virtuallab\form;
 
+use local_virtuallab\local\batch_settings;
+
 defined('MOODLE_INTERNAL') || die();
 
 require_once($GLOBALS['CFG']->libdir . '/formslib.php');
@@ -87,10 +89,11 @@ class edit_batch_form extends \moodleform {
             1 => 'settings_lifecycle_action_reset',
             2 => 'settings_lifecycle_action_delete',
         ];
-        $defaultmaxteachers = (int) (get_config('local_virtuallab', 'max_teachers_per_lab') ?: 3);
-        $defaultlifecyclemonths = (int) get_config('local_virtuallab', 'lifecycle_months');
-        $defaultlifecycleaction = (int) get_config('local_virtuallab', 'lifecycle_action');
-        $defaultwarningdays = (int) (get_config('local_virtuallab', 'warning_days_before') ?: 7);
+        $sitedefaults = batch_settings::site_defaults();
+        $defaultmaxteachers = $sitedefaults->maxteachers;
+        $defaultlifecyclemonths = $sitedefaults->lifecyclemonths;
+        $defaultlifecycleaction = $sitedefaults->lifecycleaction;
+        $defaultwarningdays = $sitedefaults->warningdays;
         $defaultactionlabel = get_string(
             $actionstrmap[$defaultlifecycleaction] ?? 'settings_lifecycle_action_none',
             'local_virtuallab'
@@ -186,6 +189,11 @@ class edit_batch_form extends \moodleform {
             if ($data[$field] !== '' && !ctype_digit((string) $data[$field])) {
                 $errors[$groupname] = get_string('error', 'moodle');
             }
+        }
+
+        // A lab with room for no slot holder at all would always be full.
+        if (!isset($errors['maxteachers_grp']) && $data['maxteachers'] !== '' && (int) $data['maxteachers'] < 1) {
+            $errors['maxteachers_grp'] = get_string('error', 'moodle');
         }
 
         return $errors;
