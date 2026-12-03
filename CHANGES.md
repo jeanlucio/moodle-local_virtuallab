@@ -1,5 +1,25 @@
 # Changelog — Virtual Lab
 
+## [v1.0.4] — 2026-12-03
+
+### Fixed
+
+- **Names with an ampersand or an apostrophe** — batch, lab and person names showed an
+  entity such as `&amp;` in the student panel, the admin lists, the action labels and the
+  usage report, and in the report's CSV cells and file name. They now show as typed.
+- **Labs follow a site default of zero sections** — on a site where new courses have only
+  the General section, labs were still created with four sections.
+- **Batch form defaults** — the "Default" hints next to each override now show the value
+  the batch really inherits. A site warning setting of 0, which turns the warning emails
+  off, was shown as "Default: 7".
+- **Maximum slot holders per lab** — the setting now accepts whole numbers from 1 up. A
+  value of 0 was silently replaced by 3, and a negative value marked every lab as full; a
+  value below 1 saved before this version now falls back to 3. A batch override of 0 is
+  refused.
+- **Course restore with logs** — restoring a lab course backup that includes logs no
+  longer prints a debugging message for every course reset record, and those records now
+  point at the restored course.
+
 ## [v1.0.3] — 2026-09-25
 
 ### Confirmed
