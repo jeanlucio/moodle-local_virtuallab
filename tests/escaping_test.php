@@ -30,6 +30,7 @@ use local_virtuallab\local\batch_manager;
 use local_virtuallab\local\course_factory;
 use local_virtuallab\local\course_registry;
 use local_virtuallab\local\panel_repository;
+use local_virtuallab\local\report_exporter;
 use local_virtuallab\local\report_repository;
 use local_virtuallab\local\text;
 
@@ -42,6 +43,7 @@ use local_virtuallab\local\text;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_virtuallab\output\renderer
  * @covers     \local_virtuallab\local\panel_repository
+ * @covers     \local_virtuallab\local\report_exporter
  * @covers     \local_virtuallab\local\text
  */
 final class escaping_test extends advanced_testcase {
@@ -172,5 +174,35 @@ final class escaping_test extends advanced_testcase {
         $this->assertSame('Q & A > 3', text::plain('Q & A > 3'));
         $this->assertSame('Q & A', text::plain('<b>Q</b> &amp; A'));
         $this->assertSame('', text::plain(null));
+    }
+
+    /**
+     * The exports only use the spreadsheet formats. The lab name is decoded for the cell, so a writer that
+     * prints markup (html, pdf) would turn "&lt;img&gt;" in a course name into a live tag.
+     */
+    public function test_exports_never_use_a_writer_that_prints_markup(): void {
+        global $DB;
+
+        ['batch' => $batch, 'courseid' => $courseid] = $this->create_batch();
+        $DB->set_field('course', 'fullname', '&lt;img src=x&gt;', ['id' => $courseid]);
+        $labid = (int) $DB->get_field('local_virtuallab_courses', 'id', ['courseid' => $courseid], MUST_EXIST);
+        $lab = (new course_registry())->get_lab_for_batch($labid, (int) $batch->id);
+
+        foreach (['html', 'nosuchformat'] as $format) {
+            ob_start();
+            (new report_exporter())->export_batch($batch, (int) $batch->id, $format);
+            $overview = ob_get_clean();
+            ob_start();
+            (new report_exporter())->export_lab_detail($batch, $lab, (int) $batch->id, $format);
+            $detail = ob_get_clean();
+
+            $this->assertStringContainsString('"<img src=x>"', $overview, $format);
+            $this->assertStringNotContainsString('<t', $overview, $format);
+            $this->assertStringContainsString("Tom O'Brien & Co", $detail, $format);
+            $this->assertStringNotContainsString('<t', $detail, $format);
+        }
+        foreach (report_exporter::FORMATS as $format) {
+            $this->assertFalse(\core\dataformat::get_format_instance($format)->supports_html(), $format);
+        }
     }
 }

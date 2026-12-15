@@ -29,6 +29,28 @@ namespace local_virtuallab\local;
  */
 class report_exporter {
     /**
+     * Dataformat writers the exports may use, the default first. Only spreadsheets: the cells are plain text,
+     * with the lab name decoded, and the writers that print markup (html, pdf) do not escape them, so a course
+     * name could become a live tag.
+     *
+     * @var string[]
+     */
+    public const FORMATS = ['csv', 'excel', 'ods'];
+
+    /**
+     * Returns the writer to use for a requested format.
+     *
+     * The format comes from an editable query string, so one the exports do not offer gives the default
+     * instead of an error.
+     *
+     * @param string $format The requested dataformat name.
+     * @return string One of {@see self::FORMATS}.
+     */
+    private static function resolve_format(string $format): string {
+        return in_array($format, self::FORMATS, true) ? $format : self::FORMATS[0];
+    }
+
+    /**
      * Exports the full (unpaginated) batch overview using Moodle core dataformat.
      *
      * @param \stdClass $batch   Batch record.
@@ -78,8 +100,7 @@ class report_exporter {
 
         $filename = 'virtuallab_report_' . clean_filename(text::plain($batch->name)) . '_' . date('Ymd');
 
-        \core\dataformat::download_data($filename, $format, $columns, $rows);
-        die();
+        \core\dataformat::download_data($filename, self::resolve_format($format), $columns, $rows);
     }
 
     /**
@@ -145,7 +166,6 @@ class report_exporter {
 
         $filename = 'virtuallab_report_' . clean_filename(text::plain($lab->coursename)) . '_' . date('Ymd');
 
-        \core\dataformat::download_data($filename, $format, $columns, $rows);
-        die();
+        \core\dataformat::download_data($filename, self::resolve_format($format), $columns, $rows);
     }
 }

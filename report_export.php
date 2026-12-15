@@ -55,3 +55,6 @@ if ($labid) {
 } else {
     $exporter->export_batch($batch, $batchid, $format);
 }
+
+// The exporter only streams the file; this entry point owns ending the request.
+exit;
