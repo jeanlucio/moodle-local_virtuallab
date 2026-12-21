@@ -141,6 +141,7 @@ The **Manage Virtual Lab** button in the settings page links directly to the man
 2. Browse the labs showing name, status and current editors.
 3. Click **Editor** or **Visitor** on an available lab to join and be taken into the course.
    * One click enrols as `editingteacher` (editor) or `student` (visitor) — no keys involved.
+   * Labs are practice environments, and the panel says so: editor names are shown on it to any logged-in user, and an editor, having teacher access to the lab, can see the email and activity of its visitors. Do not use labs for real data.
 4. Once enrolled, the row shows **Enrolled**; a student already editing one lab cannot take an editor slot in another lab of the same batch.
 5. To switch labs, unenrol from the current lab to free the editor slot, then join a different one.
 
@@ -355,6 +356,7 @@ O botão **Gerenciar Lab Virtual** na página de configurações leva direto ao 
 2. Navegue pelos labs com nome, status e editores atuais.
 3. Clique em **Editor** ou **Visitante** em um lab disponível para entrar e ser levado ao curso.
    * Um clique inscreve como `editingteacher` (editor) ou `student` (visitante) — sem chaves.
+   * Os labs são ambientes de prática, e o painel avisa: o nome dos editores aparece nele para qualquer pessoa logada, e o editor, por ter acesso de professor ao lab, pode ver o e-mail e a atividade dos visitantes. Não use os labs para dados reais.
 4. Após a inscrição, a linha mostra **Inscrito**; quem já edita um lab não assume vaga de editor em outro lab da mesma turma.
 5. Para trocar de lab, saia do lab atual para liberar a vaga de editor e depois entre em outro.
 

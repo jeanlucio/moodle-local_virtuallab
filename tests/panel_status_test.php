@@ -225,4 +225,20 @@ final class panel_status_test extends advanced_testcase {
         $this->assertFalse($labs[0]['status_in_use']);
         $this->assertFalse($labs[0]['can_enrol_editor']);
     }
+
+    /**
+     * The panel tells the student what others see: slot holder names, and visitor data inside a lab.
+     */
+    public function test_panel_shows_the_sandbox_notice(): void {
+        global $PAGE;
+
+        ['batchid' => $batchid] = $this->create_batch_with_labs(1);
+        $viewer = $this->getDataGenerator()->create_user();
+        $batch = (new batch_manager())->get_batch($batchid);
+        $labs = (new panel_repository())->get_panel_data($batchid, $viewer->id);
+
+        $html = $PAGE->get_renderer('local_virtuallab')->render_labs_panel($batch, 'Teacher', $labs, $batchid);
+
+        $this->assertStringContainsString(get_string('panel_sandbox_notice', 'local_virtuallab'), $html);
+    }
 }
