@@ -25,6 +25,8 @@
 namespace local_virtuallab;
 
 use advanced_testcase;
+use local_virtuallab\local\batch_manager;
+use local_virtuallab\local\course_factory;
 
 /**
  * Tests the risks declared by the capabilities of local_virtuallab.
@@ -44,5 +46,25 @@ final class access_test extends advanced_testcase {
             get_capability_info('local/virtuallab:manage')->riskbitmask
         );
         $this->assertEquals(RISK_PERSONAL, get_capability_info('local/virtuallab:view')->riskbitmask);
+    }
+
+    /**
+     * A delegated teacher has roles to give in a lab of the batch, so they can enrol people.
+     */
+    public function test_delegated_teacher_can_give_course_roles(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $teacher = $this->getDataGenerator()->create_user();
+        $batchid = (new batch_manager())->create_batch('Turma', [$teacher->id], 'Lab');
+        [$courseid] = (new course_factory())->create_labs($batchid, 1);
+
+        $this->setUser($teacher);
+        $assignable = array_keys(get_assignable_roles(\context_course::instance($courseid)));
+
+        foreach (['teacher', 'student'] as $shortname) {
+            $this->assertContains((int) $DB->get_field('role', 'id', ['shortname' => $shortname]), $assignable);
+        }
     }
 }

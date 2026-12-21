@@ -109,7 +109,8 @@ class hook_callbacks {
             return;
         }
 
-        $names   = implode(', ', array_map(fn($teacher) => fullname($teacher), $teachers));
+        // The notification template prints the message as markup.
+        $names   = implode(', ', array_map(fn($teacher) => s(fullname($teacher)), $teachers));
         $message = get_string('access_via_teacher', 'local_virtuallab', $names);
 
         $hook->add_html($OUTPUT->notification($message, \core\output\notification::NOTIFY_INFO));

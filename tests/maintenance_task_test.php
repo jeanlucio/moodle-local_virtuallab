@@ -44,6 +44,8 @@ final class maintenance_task_test extends advanced_testcase {
         parent::setUp();
         $this->resetAfterTest();
         $this->setAdminUser();
+        // Off here, so the tests of the action itself are not held back by the notice period.
+        set_config('warning_days_before', 0, 'local_virtuallab');
     }
 
     /**
@@ -248,40 +250,125 @@ final class maintenance_task_test extends advanced_testcase {
     }
 
     /**
-     * The warning email reflects the lab's real deadline, not now + warning_days_before.
+     * Runs the task with a reset policy of 6 months and 7 days of notice over one lab.
      *
-     * Regression: the email used to promise the full warning window even for a lab whose
-     * action is imminent. With a 30-day window and a lab already at its cutoff, the email
-     * must report the real (near-zero) days remaining.
+     * @return int Batch ID of a lab 12 months old, never warned.
      */
-    public function test_warning_email_uses_real_deadline(): void {
-        global $DB;
-
+    private function create_overdue_batch(): int {
         set_config('lifecycle_months', 6, 'local_virtuallab');
         set_config('lifecycle_action', maintenance_task::ACTION_RESET, 'local_virtuallab');
-        set_config('warning_days_before', 30, 'local_virtuallab');
+        set_config('warning_days_before', 7, 'local_virtuallab');
 
         ['batchid' => $batchid] = $this->create_batch_with_labs();
-        $this->backdate_labs($batchid, 6);
+        $this->backdate_labs($batchid, 12);
 
-        $batch        = (new batch_manager())->get_batch($batchid);
-        $lab          = $DB->get_record('local_virtuallab_courses', ['batchid' => $batchid]);
-        $realdeadline = lifecycle::deadline($batch, $lab);
-        $expecteddays = max(0, (int) ceil(($realdeadline - time()) / DAYSECS));
+        return $batchid;
+    }
+
+    /**
+     * Returns a timestamp a number of calendar days in the past.
+     *
+     * @param int $days How many days ago.
+     * @return int
+     */
+    private function days_ago(int $days): int {
+        return mktime((int) date('G'), 0, 0, (int) date('n'), (int) date('j') - $days, (int) date('Y'));
+    }
+
+    /**
+     * An overdue lab that was never warned is warned first, and the email and the panel
+     * promise the end of the notice period, which the task then honours.
+     */
+    public function test_overdue_lab_is_warned_before_it_is_processed(): void {
+        global $DB;
+
+        $batchid = $this->create_overdue_batch();
+        $batch   = (new batch_manager())->get_batch($batchid);
+        $lab     = $DB->get_record('local_virtuallab_courses', ['batchid' => $batchid]);
+        $promised = lifecycle::deadline($batch, $lab);
+        $this->assertEquals(lifecycle::notice_end(time(), 7), $promised);
 
         $sink = $this->redirectEmails();
         $this->run_task();
         $messages = $sink->get_messages();
+        $this->run_task();
+        $repeated = $sink->get_messages();
         $sink->close();
 
-        $this->assertGreaterThanOrEqual(1, count($messages));
-        $expectedsubject = get_string('email_warning_subject', 'local_virtuallab', (object) [
-            'action' => get_string('email_action_reset', 'local_virtuallab'),
-            'days'   => $expecteddays,
+        $lab = $DB->get_record('local_virtuallab_courses', ['batchid' => $batchid]);
+        $this->assertEquals(0, (int) $lab->lastreset, 'No lab is processed without its notice period.');
+        $this->assertGreaterThan(0, (int) $lab->lastwarn);
+        $this->assertEquals($promised, lifecycle::deadline($batch, $lab));
+        $this->assertCount(count($messages), $repeated, 'The warning is sent once.');
+        $this->assertEquals(
+            get_string('email_warning_subject', 'local_virtuallab', (object) [
+                'action' => get_string('email_action_reset', 'local_virtuallab'),
+                'days'   => (int) ceil(($promised - time()) / DAYSECS),
+            ]),
+            $messages[0]->subject
+        );
+    }
+
+    /**
+     * The action waits for the last day of the notice period, counted in calendar days.
+     */
+    public function test_warned_lab_waits_for_the_whole_notice_period(): void {
+        global $DB;
+
+        $batchid = $this->create_overdue_batch();
+        $where = ['batchid' => $batchid];
+
+        $DB->set_field('local_virtuallab_courses', 'lastwarn', $this->days_ago(6), $where);
+        $this->run_task();
+        $this->assertEquals(0, (int) $DB->get_field('local_virtuallab_courses', 'lastreset', $where));
+
+        $DB->set_field('local_virtuallab_courses', 'lastwarn', $this->days_ago(7), $where);
+        $sink = $this->redirectEmails();
+        $this->run_task();
+        $sink->close();
+        $this->assertGreaterThan(0, (int) $DB->get_field('local_virtuallab_courses', 'lastreset', $where));
+    }
+
+    /**
+     * A batch policy change restarts the clock and forgets the warning, so another one is
+     * sent before the new date.
+     */
+    public function test_batch_policy_change_sends_a_new_warning(): void {
+        global $DB;
+
+        $batchid = $this->create_overdue_batch();
+        $where = ['batchid' => $batchid];
+        $DB->set_field('local_virtuallab_courses', 'lastwarn', $this->days_ago(30), $where);
+
+        $mgr = new batch_manager();
+        $mgr->update_batch($batchid, 'Task Test Batch', array_keys($mgr->get_teachers($batchid)), 'Lab', [
+            'lifecyclemonths' => 1,
         ]);
-        $this->assertEquals($expectedsubject, $messages[0]->subject);
-        // The old fixed-deadline behaviour would have claimed the full 30-day window.
-        $this->assertNotEquals(30, $expecteddays);
+
+        $this->assertEquals(0, (int) $DB->get_field('local_virtuallab_courses', 'lastwarn', $where));
+
+        // Three days before the new date: inside the warning window again.
+        $restart = mktime(0, 0, 0, (int) date('n') - 1, (int) date('j') + 3, (int) date('Y'));
+        $DB->set_field('local_virtuallab_batches', 'lifecyclestart', $restart, ['id' => $batchid]);
+        $sink = $this->redirectEmails();
+        $this->run_task();
+        $this->assertNotEmpty($sink->get_messages());
+        $sink->close();
+        $this->assertGreaterThan(0, (int) $DB->get_field('local_virtuallab_courses', 'lastwarn', $where));
+    }
+
+    /**
+     * A site policy change also forgets the warnings already sent.
+     */
+    public function test_global_policy_change_forgets_warnings(): void {
+        global $DB;
+
+        $batchid = $this->create_overdue_batch();
+        $DB->set_field('local_virtuallab_courses', 'lastwarn', $this->days_ago(30), ['batchid' => $batchid]);
+
+        lifecycle::on_global_setting_changed('s_local_virtuallab_lifecycle_months');
+
+        $this->assertEquals(0, (int) $DB->get_field('local_virtuallab_courses', 'lastwarn', ['batchid' => $batchid]));
     }
 
     /**

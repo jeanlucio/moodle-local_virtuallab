@@ -37,6 +37,9 @@ class lifecycle {
     /**
      * Stores a fresh global epoch whenever a lifecycle setting changes.
      *
+     * The warnings already sent announced a date that no longer holds, so they are forgotten
+     * and every lab is warned again before its new date.
+     *
      * Wired as the updated-callback of the global lifecycle_months and lifecycle_action
      * settings, so changing either restarts the clock for every batch that inherits the
      * global policy.
@@ -44,7 +47,10 @@ class lifecycle {
      * @param string $name Full name of the setting that changed (unused).
      */
     public static function on_global_setting_changed(string $name): void {
+        global $DB;
+
         set_config('lifecycle_epoch', time(), 'local_virtuallab');
+        $DB->set_field('local_virtuallab_courses', 'lastwarn', 0);
     }
 
     /**
@@ -74,10 +80,30 @@ class lifecycle {
     }
 
     /**
+     * Returns the first day the lifecycle action may run after a warning.
+     *
+     * Counted in calendar days, because the task runs at about the same hour each night.
+     *
+     * @param int $warnedat    When the warning was, or would be, sent.
+     * @param int $warningdays Days of notice the lab is owed.
+     * @return int Unix timestamp of midnight of that day.
+     */
+    public static function notice_end(int $warnedat, int $warningdays): int {
+        return mktime(
+            0,
+            0,
+            0,
+            (int) date('n', $warnedat),
+            (int) date('j', $warnedat) + $warningdays,
+            (int) date('Y', $warnedat)
+        );
+    }
+
+    /**
      * Returns the timestamp when the lifecycle action will run for a lab.
      *
      * @param \stdClass $batch Batch record.
-     * @param \stdClass $lab   Lab row with lastreset and timecreated.
+     * @param \stdClass $lab   Lab row with lastreset, timecreated and lastwarn.
      * @return int Unix timestamp of the deadline, or 0 when the lifecycle is disabled.
      */
     public static function deadline(\stdClass $batch, \stdClass $lab): int {
@@ -86,7 +112,15 @@ class lifecycle {
             return 0;
         }
 
-        return strtotime('+' . $settings->lifecyclemonths . ' months', self::reference($batch, $lab));
+        $deadline = strtotime('+' . $settings->lifecyclemonths . ' months', self::reference($batch, $lab));
+        if ($settings->warningdays <= 0) {
+            return $deadline;
+        }
+
+        // A lab is never processed before the notice period, so a late warning pushes the date.
+        $lastwarn = (int) ($lab->lastwarn ?? 0);
+
+        return max($deadline, self::notice_end($lastwarn > 0 ? $lastwarn : time(), $settings->warningdays));
     }
 
     /**

@@ -26,11 +26,13 @@ namespace local_virtuallab;
 
 use advanced_testcase;
 use core\hook\navigation\primary_extend;
+use core\hook\output\before_standard_top_of_body_html_generation;
 use core\navigation\views\primary;
 use local_virtuallab\local\batch_manager;
+use local_virtuallab\local\course_factory;
 
 /**
- * Tests the primary navigation entry added for Virtual Lab managers.
+ * Tests the navigation entry for Virtual Lab managers and the notice for lab visitors.
  *
  * @package    local_virtuallab
  * @copyright  2026 Jean Lúcio
@@ -105,5 +107,30 @@ final class hook_callbacks_test extends advanced_testcase {
     public function test_logged_out_has_no_node(): void {
         $this->setUser(null);
         $this->assertFalse($this->node_added());
+    }
+
+    /**
+     * The notice for a visitor of a lab shows the responsible teacher's name as text.
+     */
+    public function test_visitor_notice_escapes_teacher_names(): void {
+        global $DB, $PAGE;
+
+        $this->setAdminUser();
+        $teacher = $this->getDataGenerator()->create_user(['lastname' => 'A & B']);
+        // Moodle strips tags from names it saves, but not every account reaches the table that way.
+        $DB->set_field('user', 'firstname', '<i>Ana</i>', ['id' => $teacher->id]);
+        $sink = $this->redirectMessages();
+        $batchid = (new batch_manager())->create_batch('Turma', [$teacher->id], 'Lab');
+        $sink->close();
+        [$courseid] = (new course_factory())->create_labs($batchid, 1);
+
+        $this->setUser($this->getDataGenerator()->create_user());
+        $PAGE->set_url('/course/view.php', ['id' => $courseid]);
+        $PAGE->set_context(\context_course::instance($courseid));
+        $hook = new before_standard_top_of_body_html_generation($PAGE->get_renderer('core'));
+        hook_callbacks::before_standard_top_of_body_html($hook);
+
+        $this->assertStringContainsString('&lt;i&gt;Ana&lt;/i&gt; A &amp; B', $hook->get_output());
+        $this->assertStringNotContainsString('<i>Ana</i>', $hook->get_output());
     }
 }

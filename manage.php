@@ -111,7 +111,8 @@ if ($batchid) {
         $teachers = $batchmgr->get_teachers($batchid);
         $teacheroptions = [];
         foreach ($teachers as $teacher) {
-            $teacheroptions[$teacher->id] = fullname($teacher);
+            // The select template prints the option text as markup.
+            $teacheroptions[$teacher->id] = s(fullname($teacher));
         }
         $form = new edit_batch_form(
             $editurl->out(false),
@@ -124,7 +125,7 @@ if ($batchid) {
 
         if ($data = $form->get_data()) {
             require_sesskey();
-            $teacherids = array_map('intval', (array) $data->teacherids);
+            $teacherids = $form->get_teacher_ids($data);
             $batchmgr->update_batch($batchid, $data->name, $teacherids, trim($data->nameprefix), [
                 'maxteachers'     => $data->maxteachers,
                 'lifecyclemonths' => $data->lifecyclemonths,

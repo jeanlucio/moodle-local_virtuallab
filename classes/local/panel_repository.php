@@ -71,6 +71,7 @@ class panel_repository {
                        lc.batchid,
                        lc.timecreated,
                        lc.lastreset,
+                       lc.lastwarn,
                        c.fullname      AS coursename,
                        u.id            AS editorid,
                        u.firstname,

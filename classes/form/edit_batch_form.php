@@ -24,6 +24,7 @@
 
 namespace local_virtuallab\form;
 
+use local_virtuallab\local\batch_manager;
 use local_virtuallab\local\batch_settings;
 
 defined('MOODLE_INTERNAL') || die();
@@ -50,11 +51,15 @@ class edit_batch_form extends \moodleform {
         $mform->setType('name', PARAM_TEXT);
         $mform->addRule('name', null, 'required', null, 'client');
 
+        // The core user search needs a system capability, which a delegated teacher never has.
+        $cansearch = has_capability('moodle/user:viewalldetails', \context_system::instance());
         $options = [
-            'ajax'              => 'core_user/form_user_selector',
             'multiple'          => true,
             'noselectionstring' => get_string('search'),
         ];
+        if ($cansearch) {
+            $options['ajax'] = 'core_user/form_user_selector';
+        }
         $mform->addElement(
             'autocomplete',
             'teacherids',
@@ -62,7 +67,13 @@ class edit_batch_form extends \moodleform {
             $this->_customdata['teachers'] ?? [],
             $options
         );
-        $mform->addRule('teacherids', null, 'required', null, 'client');
+        if ($cansearch) {
+            $mform->addRule('teacherids', null, 'required', null, 'client');
+        } else {
+            $mform->addElement('text', 'teacheremail', get_string('batch_teacher_email', 'local_virtuallab'), ['size' => 40]);
+            $mform->setType('teacheremail', PARAM_RAW_TRIMMED);
+            $mform->addHelpButton('teacheremail', 'batch_teacher_email', 'local_virtuallab');
+        }
 
         $mform->addElement(
             'text',
@@ -196,6 +207,31 @@ class edit_batch_form extends \moodleform {
             $errors['maxteachers_grp'] = get_string('error', 'moodle');
         }
 
+        // The email field only exists for who cannot search the site users.
+        if ($this->_form->elementExists('teacheremail')) {
+            $email = trim($data['teacheremail'] ?? '');
+            if ($email !== '' && !batch_manager::find_user_by_email($email)) {
+                $errors['teacheremail'] = get_string('error_teacher_email', 'local_virtuallab');
+            } else if ($email === '' && empty($data['teacherids'])) {
+                $errors['teacherids'] = get_string('required');
+            }
+        }
+
         return $errors;
+    }
+
+    /**
+     * Returns the responsible teachers chosen in the submitted form.
+     *
+     * @param \stdClass $data Data returned by get_data().
+     * @return int[] User IDs, without duplicates.
+     */
+    public function get_teacher_ids(\stdClass $data): array {
+        $teacherids = array_map('intval', (array) ($data->teacherids ?? []));
+        if (!empty($data->teacheremail)) {
+            $teacherids[] = batch_manager::find_user_by_email($data->teacheremail);
+        }
+
+        return array_values(array_unique(array_filter($teacherids)));
     }
 }

@@ -25,9 +25,10 @@
 namespace local_virtuallab\form;
 
 use advanced_testcase;
+use local_virtuallab\local\batch_manager;
 
 /**
- * Tests the override hints and validation of the batch editing form.
+ * Tests the override hints, validation and teacher choice of the batch editing form.
  *
  * @package    local_virtuallab
  * @covers     \local_virtuallab\form\edit_batch_form
@@ -88,5 +89,79 @@ final class edit_batch_form_test extends advanced_testcase {
      */
     public function test_other_overrides_still_accept_zero(): void {
         $this->assertSame([], $this->validate_overrides('', '0', '0'));
+    }
+
+    /**
+     * Submits the form as the current user and returns it.
+     *
+     * @param array $values     Submitted values that differ from an untouched form.
+     * @param array $customdata Form custom data.
+     * @return edit_batch_form
+     */
+    private function submit(array $values, array $customdata): edit_batch_form {
+        edit_batch_form::mock_submit($values + [
+            'name' => 'Turma',
+            'nameprefix' => 'Lab',
+            'checklisttasks' => '',
+            'maxteachers' => '',
+            'lifecyclemonths' => '',
+            'lifecycleaction' => '',
+            'warningdays' => '',
+        ]);
+
+        return new edit_batch_form(null, $customdata);
+    }
+
+    /**
+     * Who can search the site users may choose any of them and has no email field.
+     */
+    public function test_user_search_is_offered_to_who_may_use_it(): void {
+        $teacher = $this->getDataGenerator()->create_user();
+        $other = $this->getDataGenerator()->create_user();
+
+        $this->assertStringNotContainsString('name="teacheremail"', (new edit_batch_form())->render());
+
+        $form = $this->submit(['teacherids' => [$other->id]], ['teachers' => [$teacher->id => fullname($teacher)]]);
+        $this->assertEquals([$other->id], $form->get_teacher_ids($form->get_data()));
+    }
+
+    /**
+     * A delegated teacher, who cannot search the site users, adds a co-responsible by exact
+     * email, and cannot choose anyone else by sending an ID.
+     */
+    public function test_delegated_teacher_adds_co_responsible_by_email(): void {
+        $teacher = $this->getDataGenerator()->create_user();
+        $colleague = $this->getDataGenerator()->create_user(['email' => 'colleague@example.com']);
+        $stranger = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->create_user(['email' => 'suspended@example.com', 'suspended' => 1]);
+        $sink = $this->redirectMessages();
+        $batchid = (new batch_manager())->create_batch('Turma', [$teacher->id], 'Lab');
+        $sink->close();
+        $this->setUser($teacher);
+        $customdata = ['teachers' => [$teacher->id => fullname($teacher)]];
+
+        $this->assertStringContainsString('name="teacheremail"', (new edit_batch_form(null, $customdata))->render());
+
+        $form = $this->submit([
+            'batchid' => $batchid,
+            'teacherids' => [$teacher->id, $stranger->id],
+            'teacheremail' => 'Colleague@example.com',
+        ], $customdata);
+        $data = $form->get_data();
+        $this->assertNotNull($data);
+        $this->assertEquals([$teacher->id, $colleague->id], $form->get_teacher_ids($data));
+
+        foreach (['nobody@example.com', 'suspended@example.com', 'not an address'] as $email) {
+            $errors = $form->validation(
+                ['teacheremail' => $email, 'maxteachers' => '', 'lifecyclemonths' => '', 'warningdays' => ''],
+                []
+            );
+            $this->assertArrayHasKey('teacheremail', $errors, $email);
+        }
+        $errors = $form->validation(
+            ['teacheremail' => '', 'teacherids' => [], 'maxteachers' => '', 'lifecyclemonths' => '', 'warningdays' => ''],
+            []
+        );
+        $this->assertArrayHasKey('teacherids', $errors);
     }
 }

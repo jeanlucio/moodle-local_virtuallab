@@ -98,6 +98,10 @@ class batch_manager {
         }
 
         $DB->update_record('local_virtuallab_batches', $record);
+        if (isset($record->lifecyclestart)) {
+            // The dates in the warnings already sent no longer hold.
+            $DB->set_field('local_virtuallab_courses', 'lastwarn', 0, ['batchid' => $batchid]);
+        }
 
         if ($name !== $batch->name) {
             category_manager::rename_category((int) $batch->categoryid, $name);
@@ -116,6 +120,30 @@ class batch_manager {
         global $DB;
 
         $DB->set_field('local_virtuallab_batches', 'nameprefix', $nameprefix, ['id' => $batchid]);
+    }
+
+    /**
+     * Returns the one active account with an email address, for who cannot search the site users.
+     *
+     * @param string $email Exact address, case-insensitive.
+     * @return int User ID, or 0 when the address matches no account or more than one.
+     */
+    public static function find_user_by_email(string $email): int {
+        global $CFG, $DB;
+
+        if (!validate_email($email)) {
+            return 0;
+        }
+
+        $equals = $DB->sql_equal('email', ':email', false);
+        $ids = $DB->get_fieldset_select(
+            'user',
+            'id',
+            "$equals AND deleted = 0 AND suspended = 0 AND confirmed = 1 AND mnethostid = :mnethostid",
+            ['email' => $email, 'mnethostid' => $CFG->mnet_localhost_id]
+        );
+
+        return count($ids) === 1 ? (int) reset($ids) : 0;
     }
 
     /**

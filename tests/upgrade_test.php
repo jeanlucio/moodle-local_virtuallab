@@ -98,4 +98,44 @@ final class upgrade_test extends advanced_testcase {
         $this->assertTrue($DB->record_exists('local_virtuallab_batch_teachers', ['batchid' => $healthy->id]));
         $this->assertTrue($DB->record_exists('course', ['id' => $nocategory->courseids[0]]));
     }
+
+    /**
+     * The upgrade gives the delegated role the roles an editing teacher manages, and forgets
+     * the warnings sent before the clock of their lab restarted.
+     */
+    public function test_upgrade_allows_role_management_and_forgets_stale_warnings(): void {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/upgradelib.php');
+        require_once($CFG->dirroot . '/local/virtuallab/db/upgrade.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $restarted = $this->create_batch();
+        $current = $this->create_batch();
+        $roleid = (int) get_config('local_virtuallab', 'managerroleid');
+        foreach (['assign', 'override', 'switch', 'view'] as $type) {
+            $DB->delete_records("role_allow_{$type}", ['roleid' => $roleid]);
+        }
+        set_config('lifecycle_epoch', 1000, 'local_virtuallab');
+        $DB->set_field('local_virtuallab_courses', 'lastwarn', 3000, ['batchid' => $current->id]);
+        $DB->set_field('local_virtuallab_courses', 'lastwarn', 3000, ['batchid' => $restarted->id]);
+        $DB->set_field('local_virtuallab_batches', 'lifecyclestart', 4000, ['id' => $restarted->id]);
+
+        set_config('version', 2026122100, 'local_virtuallab');
+        $this->assertTrue(xmldb_local_virtuallab_upgrade(2026122100));
+
+        $sourceid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        foreach (['assign', 'override', 'switch', 'view'] as $type) {
+            $this->assertEqualsCanonicalizing(
+                $DB->get_fieldset_select("role_allow_{$type}", "allow{$type}", 'roleid = ?', [$sourceid]),
+                $DB->get_fieldset_select("role_allow_{$type}", "allow{$type}", 'roleid = ?', [$roleid])
+            );
+        }
+        $this->assertEquals(0, $DB->count_records_select(
+            'local_virtuallab_courses',
+            'batchid = ? AND lastwarn > 0',
+            [$restarted->id]
+        ));
+        $this->assertEquals(2, $DB->count_records('local_virtuallab_courses', ['batchid' => $current->id, 'lastwarn' => 3000]));
+    }
 }

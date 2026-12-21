@@ -88,9 +88,37 @@ class role_provisioner {
         assign_capability('moodle/course:viewhiddensections', CAP_ALLOW, $roleid, $systemcontext->id, true);
         assign_capability('local/virtuallab:manage', CAP_ALLOW, $roleid, $systemcontext->id, true);
 
+        if ($sourceid) {
+            self::copy_allowed_roles($sourceid, $roleid);
+        }
+
         set_config('managerroleid', $roleid, 'local_virtuallab');
 
         return $roleid;
+    }
+
+    /**
+     * Lets a role assign, override, switch to and view the same roles as another one.
+     *
+     * Without these rows a responsible teacher has the enrolment capabilities but no role to
+     * give, so nobody can be enrolled. Only adds what is missing.
+     *
+     * @param int $sourceid Role to copy from.
+     * @param int $roleid   Role to copy to.
+     * @return void
+     */
+    private static function copy_allowed_roles(int $sourceid, int $roleid): void {
+        global $DB;
+
+        foreach (['assign', 'override', 'switch', 'view'] as $type) {
+            $table = "role_allow_{$type}";
+            $column = "allow{$type}";
+            $current = $DB->get_fieldset_select($table, $column, 'roleid = ?', [$roleid]);
+            $allow = "core_role_set_{$type}_allowed";
+            foreach (array_diff($DB->get_fieldset_select($table, $column, 'roleid = ?', [$sourceid]), $current) as $targetid) {
+                $allow($roleid, $targetid);
+            }
+        }
     }
 
     /**

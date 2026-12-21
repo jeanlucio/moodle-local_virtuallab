@@ -33,6 +33,9 @@ use local_virtuallab\local\notification_service;
  * Resets or deletes labs whose last-reset (or creation) date exceeds
  * the configured lifecycle_months threshold.
  *
+ * With warning emails on, a lab is only processed once that many days have passed since its
+ * warning, so an overdue lab that was never warned is warned first.
+ *
  * Runs nightly at 02:00 by default. Does nothing when lifecycle_months = 0
  * or lifecycle_action = 0 (both disable the task without unregistering it).
  */
@@ -106,9 +109,12 @@ class maintenance_task extends \core\task\scheduled_task {
             $warnlabs = [];
 
             foreach ($labsbybatch[$batch->id] ?? [] as $lab) {
-                $ref = lifecycle::reference($batch, $lab);
+                $ref      = lifecycle::reference($batch, $lab);
+                $lastwarn = (int) $lab->lastwarn;
+                $noticed  = $warningdays <= 0
+                    || ($lastwarn > 0 && lifecycle::notice_end($lastwarn, $warningdays) <= time());
 
-                if ($ref < $cutoff) {
+                if ($ref < $cutoff && $noticed) {
                     $name = $coursenames[$lab->courseid] ?? ('#' . $lab->courseid);
                     $ok   = true;
                     try {
@@ -130,7 +136,7 @@ class maintenance_task extends \core\task\scheduled_task {
                         'ok'      => $ok,
                         'editors' => $editorsbycourse[$lab->courseid] ?? [],
                     ];
-                } else if ($warningdays > 0 && (int) $lab->lastwarn === 0 && $ref >= $cutoff && $ref < $warnend) {
+                } else if ($warningdays > 0 && $lastwarn === 0 && $ref < $warnend) {
                     $warnlabs[] = $lab;
                 }
             }
