@@ -196,7 +196,7 @@ class batch_manager {
         $batch    = $this->get_batch($batchid);
         $url      = new \moodle_url('/local/virtuallab/manage.php');
         $from     = \core_user::get_noreply_user();
-        $subject  = get_string('message_batch_assigned_subject', 'local_virtuallab', format_string($batch->name));
+        $subject  = get_string('message_batch_assigned_subject', 'local_virtuallab', text::plain($batch->name));
         $bodyp1   = get_string('message_batch_assigned_body', 'local_virtuallab', format_string($batch->name));
         $bodyp2   = \html_writer::link($url, get_string('manage_batches', 'local_virtuallab'));
         $bodyhtml = \html_writer::tag('p', $bodyp1) . \html_writer::tag('p', $bodyp2);

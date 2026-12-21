@@ -36,6 +36,9 @@ class batch_settings {
     /** @var string Validation for the slot holders settings: a whole number from 1 up. */
     public const POSITIVE_INT_REGEX = '/^[1-9][0-9]*$/';
 
+    /** @var string Validation for the settings where 0 turns a feature off: a whole number from 0 up. */
+    public const NON_NEGATIVE_INT_REGEX = '/^(0|[1-9][0-9]*)$/';
+
     /**
      * Returns the global defaults a batch inherits when it has no override.
      *
@@ -49,12 +52,14 @@ class batch_settings {
         // saved before that falls back to the default, like a missing setting.
         $maxteachers = (int) get_config('local_virtuallab', 'max_teachers_per_lab');
 
+        // A negative number would put the lifecycle cutoff in the future and make every lab overdue,
+        // so one saved before the settings refused it counts as 0 (off).
         return (object) [
             'maxteachers'     => $maxteachers >= 1 ? $maxteachers : self::DEFAULT_MAX_TEACHERS,
-            'lifecyclemonths' => (int) get_config('local_virtuallab', 'lifecycle_months'),
-            'lifecycleaction' => (int) get_config('local_virtuallab', 'lifecycle_action'),
+            'lifecyclemonths' => max(0, (int) get_config('local_virtuallab', 'lifecycle_months')),
+            'lifecycleaction' => max(0, (int) get_config('local_virtuallab', 'lifecycle_action')),
             // 0 is a valid value here: it turns the warning emails off.
-            'warningdays'     => (int) get_config('local_virtuallab', 'warning_days_before'),
+            'warningdays'     => max(0, (int) get_config('local_virtuallab', 'warning_days_before')),
         ];
     }
 
@@ -69,9 +74,9 @@ class batch_settings {
 
         return (object) [
             'maxteachers'     => self::resolve($batch->maxteachers ?? null, $defaults->maxteachers),
-            'lifecyclemonths' => self::resolve($batch->lifecyclemonths ?? null, $defaults->lifecyclemonths),
-            'lifecycleaction' => self::resolve($batch->lifecycleaction ?? null, $defaults->lifecycleaction),
-            'warningdays'     => self::resolve($batch->warningdays ?? null, $defaults->warningdays),
+            'lifecyclemonths' => max(0, self::resolve($batch->lifecyclemonths ?? null, $defaults->lifecyclemonths)),
+            'lifecycleaction' => max(0, self::resolve($batch->lifecycleaction ?? null, $defaults->lifecycleaction)),
+            'warningdays'     => max(0, self::resolve($batch->warningdays ?? null, $defaults->warningdays)),
         ];
     }
 

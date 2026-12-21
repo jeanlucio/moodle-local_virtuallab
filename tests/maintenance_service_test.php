@@ -189,4 +189,65 @@ final class maintenance_service_test extends advanced_testcase {
             $this->assertFalse($DB->record_exists('course', ['id' => $courseid]));
         }
     }
+
+    /**
+     * Deletes a lab course the way it happened before the plugin observed course deletions.
+     *
+     * @param int $courseid Course to delete without running any observer.
+     */
+    private function delete_course_unobserved(int $courseid): void {
+        $sink = $this->redirectEvents();
+        delete_course($courseid, false);
+        $sink->close();
+    }
+
+    /**
+     * A batch with a lab whose course is already gone can still be deleted.
+     */
+    public function test_delete_batch_with_orphan_lab(): void {
+        global $DB;
+
+        ['batchid' => $batchid, 'courseids' => $courseids] = $this->create_batch_with_labs(3);
+        $this->delete_course_unobserved($courseids[1]);
+
+        (new maintenance_service())->delete_batch($batchid);
+
+        $this->assertFalse($DB->record_exists('local_virtuallab_batches', ['id' => $batchid]));
+        $this->assertFalse($DB->record_exists('local_virtuallab_courses', ['batchid' => $batchid]));
+        foreach ($courseids as $courseid) {
+            $this->assertFalse($DB->record_exists('course', ['id' => $courseid]));
+        }
+    }
+
+    /**
+     * A single lab whose course is already gone can be removed.
+     */
+    public function test_delete_orphan_lab(): void {
+        global $DB;
+
+        ['batchid' => $batchid, 'courseids' => $courseids] = $this->create_batch_with_labs(1);
+        $labid = (int) $DB->get_field('local_virtuallab_courses', 'id', ['batchid' => $batchid], MUST_EXIST);
+        $this->delete_course_unobserved($courseids[0]);
+
+        (new maintenance_service())->delete_lab($labid, $batchid);
+
+        $this->assertFalse($DB->record_exists('local_virtuallab_courses', ['id' => $labid]));
+    }
+
+    /**
+     * Deleting a batch leaves no teacher or checklist task row behind.
+     */
+    public function test_delete_batch_removes_teachers_and_tasks(): void {
+        global $DB;
+
+        ['batchid' => $batchid] = $this->create_batch_with_labs(1);
+        (new \local_virtuallab\local\task_manager())->set_tasks_from_text($batchid, "First\nSecond");
+        $this->assertSame(1, $DB->count_records('local_virtuallab_batch_teachers', ['batchid' => $batchid]));
+        $this->assertSame(2, $DB->count_records('local_virtuallab_batch_tasks', ['batchid' => $batchid]));
+
+        (new maintenance_service())->delete_batch($batchid);
+
+        $this->assertSame(0, $DB->count_records('local_virtuallab_batch_teachers', ['batchid' => $batchid]));
+        $this->assertSame(0, $DB->count_records('local_virtuallab_batch_tasks', ['batchid' => $batchid]));
+    }
 }

@@ -79,8 +79,9 @@ class maintenance_task extends \core\task\scheduled_task {
 
         // Capture names and editors for every lab up front, before any deletion removes them.
         $notification    = new notification_service();
-        $coursenames     = $this->get_course_names($alllabs);
-        $editorsbycourse = $notification->get_course_editors(array_map(fn($lab) => $lab->courseid, $alllabs));
+        $courseids       = array_map(fn($lab) => $lab->courseid, $alllabs);
+        $coursenames     = $notification->get_course_names($courseids);
+        $editorsbycourse = $notification->get_course_editors($courseids);
 
         $service   = new maintenance_service();
         $results   = [];
@@ -94,7 +95,7 @@ class maintenance_task extends \core\task\scheduled_task {
             $action      = $settings->lifecycleaction;
             $warningdays = $settings->warningdays;
 
-            if ($months === 0 || $action === 0) {
+            if ($months <= 0 || $action <= 0) {
                 continue;
             }
 
@@ -158,24 +159,5 @@ class maintenance_task extends \core\task\scheduled_task {
         }
 
         mtrace("Virtual Lab maintenance: done. {$success} succeeded, {$errors} failed.");
-    }
-
-    /**
-     * Returns a map of course ID to course full name for the given labs in one query.
-     *
-     * @param \stdClass[] $labs Lab rows with a courseid property.
-     * @return string[] Indexed by course ID.
-     */
-    private function get_course_names(array $labs): array {
-        global $DB;
-
-        $courseids = [];
-        foreach ($labs as $lab) {
-            $courseids[] = $lab->courseid;
-        }
-
-        [$insql, $params] = $DB->get_in_or_equal(array_unique($courseids), SQL_PARAMS_NAMED);
-
-        return $DB->get_records_select_menu('course', "id $insql", $params, '', 'id, fullname');
     }
 }

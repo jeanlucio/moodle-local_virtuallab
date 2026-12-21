@@ -79,6 +79,11 @@ class report_exporter {
             get_string('report_col_events', 'local_virtuallab'),
         ];
 
+        $haslogs     = $repository->has_log_reader();
+        $nologlabel  = get_string('report_unavailable', 'local_virtuallab');
+        $neverlabel  = $haslogs ? get_string('report_never', 'local_virtuallab') : $nologlabel;
+        $noevents    = $haslogs ? 0 : $nologlabel;
+
         $rows = [];
         foreach ($enrolments as $row) {
             $uid = (int) $row->userid;
@@ -93,8 +98,8 @@ class report_exporter {
                 fullname($row),
                 get_string($iseditor ? 'report_role_editor' : 'report_role_visitor', 'local_virtuallab'),
                 userdate($row->enrolledat, $dtformat),
-                $logentry ? userdate($logentry['lastactivity'], $dtformat) : get_string('report_never', 'local_virtuallab'),
-                $logentry ? $logentry['eventcount'] : 0,
+                $logentry ? userdate($logentry['lastactivity'], $dtformat) : $neverlabel,
+                $logentry ? $logentry['eventcount'] : $noevents,
             ];
         }
 
@@ -137,6 +142,9 @@ class report_exporter {
             get_string('report_col_last_time', 'local_virtuallab'),
         ];
 
+        $haslogs  = $repository->has_log_reader();
+        $nologrow = $haslogs ? ['', '', 0, ''] : [get_string('report_unavailable', 'local_virtuallab'), '', '', ''];
+
         $rows = [];
         foreach ($enrolments as $row) {
             $uid       = (int) $row->userid;
@@ -147,7 +155,7 @@ class report_exporter {
             $events     = $breakdown[$uid] ?? [];
 
             if (empty($events)) {
-                $rows[] = [fullname($row), $rolelabel, $enrolledat, '', '', 0, ''];
+                $rows[] = array_merge([fullname($row), $rolelabel, $enrolledat], $nologrow);
                 continue;
             }
 

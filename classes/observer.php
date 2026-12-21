@@ -24,7 +24,9 @@
 
 namespace local_virtuallab;
 
+use core\event\course_category_deleted;
 use core\event\course_deleted;
+use local_virtuallab\local\maintenance_service;
 
 /**
  * Class observer
@@ -51,5 +53,25 @@ class observer {
         global $DB;
 
         $DB->delete_records('local_virtuallab_courses', ['courseid' => $event->objectid]);
+    }
+
+    /**
+     * Forgets the batches of a category deleted through the core course management screen.
+     *
+     * Courses that core moved to another category stay where they are, but stop being labs:
+     * no plugin screen can reach a batch without its category, so the lifecycle task must not
+     * keep resetting or deleting them.
+     *
+     * @param course_category_deleted $event The core category deletion event.
+     * @return void
+     */
+    public static function course_category_deleted(course_category_deleted $event): void {
+        global $DB;
+
+        $service = new maintenance_service();
+        $batches = $DB->get_records('local_virtuallab_batches', ['categoryid' => $event->objectid], '', 'id');
+        foreach ($batches as $batch) {
+            $service->forget_batch((int) $batch->id);
+        }
     }
 }

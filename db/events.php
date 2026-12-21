@@ -26,6 +26,10 @@ defined('MOODLE_INTERNAL') || die();
 
 $observers = [
     [
+        'eventname' => \core\event\course_category_deleted::class,
+        'callback'  => \local_virtuallab\observer::class . '::course_category_deleted',
+    ],
+    [
         'eventname' => \core\event\course_deleted::class,
         'callback'  => \local_virtuallab\observer::class . '::course_deleted',
     ],

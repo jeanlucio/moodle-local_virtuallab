@@ -76,7 +76,14 @@ if ($labid) {
     $breakdown    = $repository->get_lab_event_breakdown($courseid, $userids);
 
     echo $OUTPUT->header();
-    echo $renderer->render_report_lab_detail($batch, $lab, $enrolments, $rolemap, $breakdown);
+    echo $renderer->render_report_lab_detail(
+        $batch,
+        $lab,
+        $enrolments,
+        $rolemap,
+        $breakdown,
+        $repository->has_log_reader()
+    );
     echo $OUTPUT->footer();
     exit;
 }
@@ -100,6 +107,13 @@ $logsummary = $repository->get_log_summary($courseids, $userids);
 $rolemap    = $repository->get_role_map($courseids, $userids);
 
 echo $OUTPUT->header();
-echo $renderer->render_report_batch($batch, $enrolments, $rolemap, $logsummary, $batchid);
+echo $renderer->render_report_batch(
+    $batch,
+    $enrolments,
+    $rolemap,
+    $logsummary,
+    $batchid,
+    $repository->has_log_reader()
+);
 echo $OUTPUT->paging_bar($total, $page, report_repository::PER_PAGE, $reporturl);
 echo $OUTPUT->footer();

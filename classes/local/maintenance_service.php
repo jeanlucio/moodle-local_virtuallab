@@ -164,7 +164,7 @@ class maintenance_service {
 
                 $event = course_deleted::create([
                     'objectid' => $lab->id,
-                    'context'  => $context ?? \context_system::instance(),
+                    'context'  => $context ?: \context_system::instance(),
                     'other'    => ['courseid' => $lab->courseid, 'batchid' => $batchid],
                 ]);
 
@@ -172,11 +172,9 @@ class maintenance_service {
 
                 $event->trigger();
             }
-
-            $DB->delete_records('local_virtuallab_courses', ['batchid' => $batchid]);
         }
 
-        $DB->delete_records('local_virtuallab_batches', ['id' => $batchid]);
+        $this->forget_batch($batchid);
 
         // Remove the now-empty batch subcategory (its context and role assignments go with it).
         category_manager::delete_category((int) $batch->categoryid);
@@ -187,6 +185,20 @@ class maintenance_service {
             'other'    => ['labcount' => count($labs)],
         ]);
         $event->trigger();
+    }
+
+    /**
+     * Removes every row the plugin holds about a batch. Lab courses are left as they are.
+     *
+     * @param int $batchid Batch ID.
+     */
+    public function forget_batch(int $batchid): void {
+        global $DB;
+
+        $DB->delete_records('local_virtuallab_courses', ['batchid' => $batchid]);
+        $DB->delete_records('local_virtuallab_batch_tasks', ['batchid' => $batchid]);
+        $DB->delete_records('local_virtuallab_batch_teachers', ['batchid' => $batchid]);
+        $DB->delete_records('local_virtuallab_batches', ['id' => $batchid]);
     }
 
     /**
@@ -203,7 +215,7 @@ class maintenance_service {
 
         $event = course_deleted::create([
             'objectid' => $lab->id,
-            'context'  => $context ?? \context_system::instance(),
+            'context'  => $context ?: \context_system::instance(),
             'other'    => ['courseid' => $lab->courseid, 'batchid' => $lab->batchid],
         ]);
 

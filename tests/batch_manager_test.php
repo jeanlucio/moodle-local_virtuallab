@@ -289,4 +289,22 @@ final class batch_manager_test extends advanced_testcase {
         $this->assertCount(1, $messages);
         $this->assertEquals((int) $active->id, (int) $messages[0]->useridto);
     }
+
+    /**
+     * The subject of the assignment notification is plain text, without HTML entities.
+     */
+    public function test_assignment_subject_is_plain_text(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $teacher = $this->getDataGenerator()->create_user();
+
+        $sink = $this->redirectMessages();
+        (new batch_manager())->create_batch('Design & Code', [$teacher->id], 'Lab');
+        $messages = $sink->get_messages();
+        $sink->close();
+
+        $this->assertCount(1, $messages);
+        $this->assertStringContainsString('"Design & Code"', $messages[0]->subject);
+        $this->assertStringNotContainsString('&amp;', $messages[0]->subject);
+    }
 }

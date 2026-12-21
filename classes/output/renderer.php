@@ -268,6 +268,7 @@ class renderer extends plugin_renderer_base {
      * @param array       $rolemap     Role map keyed by [userid][courseid].
      * @param array       $logsummary  Log summary keyed by [userid][courseid].
      * @param int         $batchid     Batch ID (for the detail link).
+     * @param bool        $haslogs     False when no log store can feed the activity columns.
      * @return string Rendered HTML.
      */
     public function render_report_batch(
@@ -275,7 +276,8 @@ class renderer extends plugin_renderer_base {
         array $enrolments,
         array $rolemap,
         array $logsummary,
-        int $batchid
+        int $batchid,
+        bool $haslogs = true
     ): string {
         $dtformat = get_string('strftimedatetime', 'langconfig');
         $teacherroleid = $this->get_teacher_role_id();
@@ -291,6 +293,12 @@ class renderer extends plugin_renderer_base {
             $logentry   = $logsummary[$uid][$cid] ?? null;
             $lastaccess = $logentry ? userdate($logentry['lastactivity'], $dtformat) : '';
             $eventcount = $logentry ? $logentry['eventcount'] : 0;
+
+            // Without a log store "never" and 0 would be false statements about the student.
+            if (!$haslogs) {
+                $lastaccess = get_string('report_unavailable', 'local_virtuallab');
+                $eventcount = $lastaccess;
+            }
 
             $rows[] = [
                 'labname'       => text::plain($row->coursename),
@@ -322,6 +330,7 @@ class renderer extends plugin_renderer_base {
                 '/local/virtuallab/report_export.php',
                 ['batchid' => $batchid, 'format' => 'excel']
             ))->out(false),
+            'logunavailable' => !$haslogs,
             'hasrows'        => !empty($rows),
             'rows'           => $rows,
         ];
@@ -337,6 +346,7 @@ class renderer extends plugin_renderer_base {
      * @param \stdClass[] $enrolments  All enrolled users from report_repository.
      * @param array       $rolemap     Role map keyed by [userid][courseid].
      * @param array       $breakdown   Event breakdown keyed by userid.
+     * @param bool        $haslogs     False when no log store can feed the event tables.
      * @return string Rendered HTML.
      */
     public function render_report_lab_detail(
@@ -344,7 +354,8 @@ class renderer extends plugin_renderer_base {
         \stdClass $lab,
         array $enrolments,
         array $rolemap,
-        array $breakdown
+        array $breakdown,
+        bool $haslogs = true
     ): string {
         $dtformat      = get_string('strftimedatetime', 'langconfig');
         $teacherroleid = $this->get_teacher_role_id();
@@ -393,6 +404,7 @@ class renderer extends plugin_renderer_base {
                 '/local/virtuallab/report_export.php',
                 ['batchid' => $batchid, 'labid' => $lab->id, 'format' => 'excel']
             ))->out(false),
+            'logunavailable' => !$haslogs,
             'hasusers'       => !empty($users),
             'users'          => $users,
         ];

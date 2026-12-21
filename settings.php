@@ -55,7 +55,8 @@ if ($hassiteconfig) {
         get_string('settings_lifecycle_months', 'local_virtuallab'),
         get_string('settings_lifecycle_months_desc', 'local_virtuallab'),
         0,
-        PARAM_INT
+        \local_virtuallab\local\batch_settings::NON_NEGATIVE_INT_REGEX,
+        5
     );
     $lifecyclemonths->set_updatedcallback('local_virtuallab\local\lifecycle::on_global_setting_changed');
     $settings->add($lifecyclemonths);
@@ -79,7 +80,8 @@ if ($hassiteconfig) {
         get_string('settings_warning_days', 'local_virtuallab'),
         get_string('settings_warning_days_desc', 'local_virtuallab'),
         7,
-        PARAM_INT
+        \local_virtuallab\local\batch_settings::NON_NEGATIVE_INT_REGEX,
+        5
     ));
 
     $settings->add(new admin_setting_configcheckbox(

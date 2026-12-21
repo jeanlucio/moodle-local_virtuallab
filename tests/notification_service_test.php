@@ -273,4 +273,38 @@ final class notification_service_test extends advanced_testcase {
 
         $this->assertEquals(0, $count);
     }
+
+    /**
+     * Teacher and editor warnings show the filtered course name, escaped exactly once.
+     */
+    public function test_send_warnings_filters_and_escapes_course_names(): void {
+        global $CFG, $DB;
+
+        require_once($CFG->libdir . '/filterlib.php');
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+
+        ['labs' => $labs] = $this->create_batch_with_labs(1);
+        $lab = reset($labs);
+        $this->enrol_editor($lab->courseid);
+        $name = '<span lang="en" class="multilang">Lab one</span><span lang="fr" class="multilang">Labo un</span> A & B';
+        $DB->set_field('course', 'fullname', $name, ['id' => $lab->courseid]);
+
+        $sink = $this->redirectEmails();
+        (new notification_service())->send_warnings(
+            $labs,
+            maintenance_task::ACTION_RESET,
+            new \DateTime('@' . (time() + 7 * DAYSECS))
+        );
+        $messages = $sink->get_messages();
+        $sink->close();
+
+        $this->assertCount(2, $messages);
+        foreach ($messages as $message) {
+            $body = quoted_printable_decode($message->body);
+            $this->assertStringContainsString('Lab one A &amp; B', $body, $message->to);
+            $this->assertStringNotContainsString('Labo un', $body, $message->to);
+            $this->assertStringNotContainsString('&amp;amp;', $body, $message->to);
+        }
+    }
 }

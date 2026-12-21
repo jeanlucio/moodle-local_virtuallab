@@ -27,6 +27,7 @@
         "manageurl": "/local/virtuallab/manage.php?batchid=1",
         "exportcsvurl": "/local/virtuallab/report_export.php?batchid=1&labid=1&format=csv",
         "exportexcelurl": "/local/virtuallab/report_export.php?batchid=1&labid=1&format=excel",
+        "logunavailable": false,
         "hasusers": true,
         "users": [
             {
@@ -72,6 +73,9 @@
         </div>
         {{/hasusers}}
     </div>
+    {{#logunavailable}}
+    <div class="alert alert-warning" role="alert">{{#str}} report_log_unavailable, local_virtuallab {{/str}}</div>
+    {{/logunavailable}}
     {{#hasusers}}
     {{#users}}
     <div class="card mb-3 shadow-sm">
@@ -111,7 +115,8 @@
             {{/hasevents}}
             {{^hasevents}}
             <p class="text-body-secondary mb-0 p-3">
-                {{#str}} report_no_activity, local_virtuallab {{/str}}
+                {{#logunavailable}}{{#str}} report_unavailable, local_virtuallab {{/str}}{{/logunavailable}}
+                {{^logunavailable}}{{#str}} report_no_activity, local_virtuallab {{/str}}{{/logunavailable}}
             </p>
             {{/hasevents}}
         </div>

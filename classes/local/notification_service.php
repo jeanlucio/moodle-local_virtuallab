@@ -56,7 +56,7 @@ class notification_service {
         }
 
         $teachers    = $this->get_teachers_by_batch(array_keys($bybatch));
-        $coursenames = $this->get_course_names($labs);
+        $coursenames = $this->get_course_names(array_map(fn($lab) => $lab->courseid, $labs));
         $actionlabel = $this->action_label($action);
         $days        = max(0, (int) ceil(($cutoffdate->getTimestamp() - time()) / DAYSECS));
         $from        = \core_user::get_noreply_user();
@@ -322,26 +322,37 @@ class notification_service {
     }
 
     /**
-     * Returns a map of course ID to course full name for the given labs in one query.
+     * Returns a map of course ID to course name for the given courses in one query.
      *
-     * @param \stdClass[] $labs Lab rows with a courseid property.
-     * @return string[] Indexed by course ID.
+     * The names run through the string filters and come back as plain text, so every HTML destination
+     * has to escape them. Public so the maintenance task can capture them before a course is deleted.
+     *
+     * @param int[] $courseids Course IDs to resolve.
+     * @return string[] Plain-text names indexed by course ID.
      */
-    private function get_course_names(array $labs): array {
+    public function get_course_names(array $courseids): array {
         global $DB;
-
-        $courseids = [];
-        foreach ($labs as $lab) {
-            $courseids[] = $lab->courseid;
-        }
 
         if (empty($courseids)) {
             return [];
         }
 
         [$insql, $params] = $DB->get_in_or_equal(array_unique($courseids), SQL_PARAMS_NAMED);
+        $params['ctxlevel'] = CONTEXT_COURSE;
+        $ctxfields = \context_helper::get_preload_record_columns_sql('ctx');
 
-        return $DB->get_records_select_menu('course', "id $insql", $params, '', 'id, fullname');
+        $sql = "SELECT c.id, c.fullname, $ctxfields
+                  FROM {course} c
+                  JOIN {context} ctx ON ctx.instanceid = c.id AND ctx.contextlevel = :ctxlevel
+                 WHERE c.id $insql";
+
+        $names = [];
+        foreach ($DB->get_records_sql($sql, $params) as $course) {
+            \context_helper::preload_from_record($course);
+            $names[$course->id] = text::plain($course->fullname, \context_course::instance($course->id));
+        }
+
+        return $names;
     }
 
     /**
@@ -481,7 +492,7 @@ class notification_service {
      * Renders a list of courses as links to their course pages, optionally appending each
      * course's lifecycle deadline.
      *
-     * @param string[] $coursenames Course full names indexed by course ID.
+     * @param string[] $coursenames Plain-text course names indexed by course ID.
      * @param int[]    $dates       Deadline timestamps indexed by course ID (optional).
      * @return string HTML markup.
      */
@@ -489,7 +500,7 @@ class notification_service {
         $listitems = '';
         foreach ($coursenames as $courseid => $name) {
             $url   = new \moodle_url('/course/view.php', ['id' => $courseid]);
-            $label = \html_writer::link($url, $name);
+            $label = \html_writer::link($url, s($name));
             if (!empty($dates[$courseid])) {
                 $label .= ' — ' . s(userdate((int) $dates[$courseid], get_string('strftimedate', 'langconfig')));
             }

@@ -132,4 +132,40 @@ final class batch_settings_test extends advanced_testcase {
             $this->assertIsString($setting->validate($invalid), "should reject '$invalid'");
         }
     }
+
+    /**
+     * A negative number stored by an earlier version, globally or on a batch, counts as 0 (off).
+     */
+    public function test_negative_values_count_as_zero(): void {
+        set_config('lifecycle_months', -3, 'local_virtuallab');
+        set_config('lifecycle_action', -1, 'local_virtuallab');
+        set_config('warning_days_before', -7, 'local_virtuallab');
+
+        $global = batch_settings::effective((object) []);
+        $this->assertSame(0, $global->lifecyclemonths);
+        $this->assertSame(0, $global->lifecycleaction);
+        $this->assertSame(0, $global->warningdays);
+
+        $batch = batch_settings::effective((object) ['lifecyclemonths' => -2, 'warningdays' => '-5']);
+        $this->assertSame(0, $batch->lifecyclemonths);
+        $this->assertSame(0, $batch->warningdays);
+    }
+
+    /**
+     * The settings page refuses negative numbers where 0 turns the feature off.
+     */
+    public function test_admin_settings_refuse_negative_numbers(): void {
+        global $CFG;
+
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->setAdminUser();
+        $page = admin_get_root(true, true)->locate('local_virtuallab');
+
+        foreach (['lifecycle_months', 'warning_days_before'] as $name) {
+            $setting = $page->settings->{'local_virtuallab' . $name};
+            $this->assertNotSame(true, $setting->validate('-3'), $name);
+            $this->assertTrue($setting->validate('0'), $name);
+            $this->assertTrue($setting->validate('12'), $name);
+        }
+    }
 }

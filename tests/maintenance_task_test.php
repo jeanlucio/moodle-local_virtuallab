@@ -371,4 +371,51 @@ final class maintenance_task_test extends advanced_testcase {
             $this->assertGreaterThan(0, (int) $lab->lastreset, "Lab $lab->id should have been reset.");
         }
     }
+
+    /**
+     * A negative lifecycle_months must not turn every lab overdue.
+     */
+    public function test_execute_ignores_negative_months(): void {
+        global $DB;
+
+        set_config('lifecycle_months', -3, 'local_virtuallab');
+        set_config('lifecycle_action', maintenance_task::ACTION_DELETE, 'local_virtuallab');
+
+        ['batchid' => $batchid, 'courseids' => $courseids] = $this->create_batch_with_labs();
+        $this->backdate_labs($batchid, 12);
+
+        $this->run_task();
+
+        $this->assertTrue($DB->record_exists('local_virtuallab_courses', ['batchid' => $batchid]));
+        $this->assertTrue($DB->record_exists('course', ['id' => $courseids[0]]));
+    }
+
+    /**
+     * The summary email names a lab through the string filters, as the site does.
+     */
+    public function test_summary_email_filters_course_name(): void {
+        global $CFG, $DB;
+
+        require_once($CFG->libdir . '/filterlib.php');
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+        set_config('lifecycle_months', 6, 'local_virtuallab');
+        set_config('lifecycle_action', maintenance_task::ACTION_RESET, 'local_virtuallab');
+
+        ['batchid' => $batchid, 'courseids' => $courseids] = $this->create_batch_with_labs();
+        $name = '<span lang="en" class="multilang">Lab one</span><span lang="fr" class="multilang">Labo un</span>';
+        $DB->set_field('course', 'fullname', $name, ['id' => $courseids[0]]);
+        $this->backdate_labs($batchid, 7);
+
+        $sink = $this->redirectEmails();
+        $this->run_task();
+        $messages = $sink->get_messages();
+        $sink->close();
+
+        $this->assertNotEmpty($messages);
+        $body = quoted_printable_decode($messages[0]->body);
+        $this->assertStringContainsString('Lab one', $body);
+        $this->assertStringNotContainsString('Labo un', $body);
+        $this->assertStringNotContainsString('multilang', $body);
+    }
 }

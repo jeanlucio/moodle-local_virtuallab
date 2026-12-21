@@ -90,4 +90,44 @@ final class observer_test extends advanced_testcase {
         $this->assertFalse($DB->record_exists('local_virtuallab_courses', ['id' => $lab->id]));
         $this->assertTrue($DB->record_exists('local_virtuallab_courses', ['id' => $otherlab->id]));
     }
+
+    /**
+     * Data provider: the two ways the core screen deletes a category.
+     *
+     * @return array
+     */
+    public static function category_deletion_provider(): array {
+        return ['delete the content' => [false], 'move the content' => [true]];
+    }
+
+    /**
+     * Deleting a batch category through core forgets the batch and nothing else.
+     *
+     * @dataProvider category_deletion_provider
+     * @param bool $move Whether the content is moved to another category instead of deleted.
+     */
+    public function test_category_deletion_forgets_the_batch(bool $move): void {
+        global $DB;
+
+        $lab = $this->create_lab();
+        $otherlab = $this->create_lab();
+        (new \local_virtuallab\local\task_manager())->set_tasks_from_text((int) $lab->batchid, 'First');
+        $categoryid = $DB->get_field('local_virtuallab_batches', 'categoryid', ['id' => $lab->batchid], MUST_EXIST);
+        $category = \core_course_category::get($categoryid);
+
+        if ($move) {
+            $category->delete_move($this->getDataGenerator()->create_category()->id);
+        } else {
+            $category->delete_full(false);
+        }
+
+        $this->assertFalse($DB->record_exists('local_virtuallab_batches', ['id' => $lab->batchid]));
+        foreach (['batch_teachers', 'batch_tasks', 'courses'] as $table) {
+            $this->assertFalse($DB->record_exists("local_virtuallab_{$table}", ['batchid' => $lab->batchid]), $table);
+        }
+        $this->assertSame($move, $DB->record_exists('course', ['id' => $lab->courseid]));
+        $this->assertTrue($DB->record_exists('local_virtuallab_batches', ['id' => $otherlab->batchid]));
+        $this->assertTrue($DB->record_exists('local_virtuallab_courses', ['id' => $otherlab->id]));
+        $this->assertTrue($DB->record_exists('local_virtuallab_batch_teachers', ['batchid' => $otherlab->batchid]));
+    }
 }

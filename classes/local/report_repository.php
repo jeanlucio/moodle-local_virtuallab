@@ -34,12 +34,29 @@ class report_repository {
     /** @var int Role ID for editingteacher, cached to avoid repeated queries. */
     private int $teacherroleid;
 
+    /** @var string|null Table of the log store the report reads, or null when the site has none. */
+    private ?string $logtable;
+
     /**
-     * Constructor resolves the editingteacher role ID once.
+     * Constructor resolves the editingteacher role ID and the log store once.
      */
     public function __construct() {
         global $DB;
         $this->teacherroleid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher'], MUST_EXIST);
+
+        // Only a store that keeps its events in a database table can be aggregated by the queries below.
+        $readers = get_log_manager()->get_readers('\core\log\sql_internal_table_reader');
+        $reader = reset($readers);
+        $this->logtable = $reader ? $reader->get_internal_log_table_name() : null;
+    }
+
+    /**
+     * Whether an enabled log store can feed the activity columns of the report.
+     *
+     * @return bool
+     */
+    public function has_log_reader(): bool {
+        return $this->logtable !== null;
     }
 
     /**
@@ -128,7 +145,7 @@ class report_repository {
     /**
      * Log summary (last access + event count) keyed by [userid][courseid].
      *
-     * Queries logstore_standard_log for the given (userid, courseid) pairs only.
+     * Queries the enabled log store for the given (userid, courseid) pairs only; empty without one.
      * Both arrays must be non-empty — callers must guard against empty pages.
      *
      * @param int[] $courseids Moodle course IDs.
@@ -138,7 +155,7 @@ class report_repository {
     public function get_log_summary(array $courseids, array $userids): array {
         global $DB;
 
-        if (empty($courseids) || empty($userids)) {
+        if ($this->logtable === null || empty($courseids) || empty($userids)) {
             return [];
         }
 
@@ -148,7 +165,7 @@ class report_repository {
         $sql = "SELECT l.userid, l.courseid,
                        MAX(l.timecreated) AS lastactivity,
                        COUNT(*) AS eventcount
-                  FROM {logstore_standard_log} l
+                  FROM {" . $this->logtable . "} l
                  WHERE l.courseid $insqlc
                    AND l.userid $insqlu
               GROUP BY l.userid, l.courseid";
@@ -245,7 +262,7 @@ class report_repository {
     public function get_lab_event_breakdown(int $courseid, array $userids): array {
         global $DB;
 
-        if (empty($userids)) {
+        if ($this->logtable === null || empty($userids)) {
             return [];
         }
 
@@ -255,7 +272,7 @@ class report_repository {
         $sql = "SELECT l.userid, l.component, l.action,
                        COUNT(*) AS cnt,
                        MAX(l.timecreated) AS lasttime
-                  FROM {logstore_standard_log} l
+                  FROM {" . $this->logtable . "} l
                  WHERE l.courseid = :courseid
                    AND l.userid $insqlu
               GROUP BY l.userid, l.component, l.action
