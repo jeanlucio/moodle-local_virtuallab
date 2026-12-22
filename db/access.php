@@ -35,7 +35,7 @@ $capabilities = [
     ],
     'local/virtuallab:view' => [
         'riskbitmask'  => RISK_PERSONAL,
-        'captype'      => 'read',
+        'captype'      => 'write',
         'contextlevel' => CONTEXT_SYSTEM,
         'archetypes'   => [
             'user' => CAP_ALLOW,

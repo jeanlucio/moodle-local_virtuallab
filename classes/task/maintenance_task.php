@@ -91,11 +91,22 @@ class maintenance_task extends \core\task\scheduled_task {
             $labsbybatch[$lab->batchid][] = $lab;
         }
 
-        // Capture names and editors for every lab up front, before any deletion removes them.
+        $plans = $this->plan($batches, $labsbybatch);
+        if (!$plans) {
+            mtrace('Virtual Lab maintenance: no labs to process.');
+            return;
+        }
+
+        // Capture names and editors of the labs about to be processed, before any deletion removes them.
         $notification    = new notification_service();
-        $courseids       = array_map(fn($lab) => $lab->courseid, $alllabs);
-        $coursenames     = $notification->get_course_names($courseids);
-        $editorsbycourse = $notification->get_course_editors($courseids);
+        $courseids       = [];
+        foreach ($plans as $plan) {
+            foreach ($plan['due'] as $lab) {
+                $courseids[] = $lab->courseid;
+            }
+        }
+        $coursenames     = $courseids ? $notification->get_course_names($courseids) : [];
+        $editorsbycourse = $courseids ? $notification->get_course_editors($courseids) : [];
 
         $service   = new maintenance_service();
         $results   = [];
@@ -103,51 +114,36 @@ class maintenance_task extends \core\task\scheduled_task {
         $success   = 0;
         $errors    = 0;
 
-        foreach ($batches as $batch) {
-            $settings    = batch_settings::effective($batch);
-            $months      = $settings->lifecyclemonths;
-            $action      = $settings->lifecycleaction;
-            $warningdays = $settings->warningdays;
+        foreach ($plans as $plan) {
+            $batch  = $plan['batch'];
+            $action = $plan['action'];
+            $label  = $action === self::ACTION_RESET ? 'reset' : 'delete';
 
-            $cutoff  = mktime(0, 0, 0, (int)date('n') - $months, (int)date('j'), (int)date('Y'));
-            $warnend = mktime(0, 0, 0, (int)date('n') - $months, (int)date('j') + $warningdays, (int)date('Y'));
-            $label   = $action === self::ACTION_RESET ? 'reset' : 'delete';
-
-            $warnlabs = [];
-
-            foreach ($labsbybatch[$batch->id] ?? [] as $lab) {
-                $ref      = lifecycle::reference($batch, $lab);
-                $lastwarn = (int) $lab->lastwarn;
-                $noticed  = $warningdays <= 0
-                    || ($lastwarn > 0 && lifecycle::notice_end($lastwarn, $warningdays) <= time());
-
-                if ($ref < $cutoff && $noticed) {
-                    $name = $coursenames[$lab->courseid] ?? ('#' . $lab->courseid);
-                    $ok   = true;
-                    try {
-                        if ($action === self::ACTION_RESET) {
-                            $service->reset_lab($lab->id, $lab->batchid);
-                        } else {
-                            $service->delete_lab($lab->id, $lab->batchid);
-                        }
-                        $success++;
-                    } catch (\Throwable $e) {
-                        mtrace("  Error on lab {$lab->id}: " . $e->getMessage());
-                        $errors++;
-                        $ok = false;
+            foreach ($plan['due'] as $lab) {
+                $name = $coursenames[$lab->courseid] ?? ('#' . $lab->courseid);
+                $ok   = true;
+                try {
+                    if ($action === self::ACTION_RESET) {
+                        $service->reset_lab($lab->id, $lab->batchid);
+                    } else {
+                        $service->delete_lab($lab->id, $lab->batchid);
                     }
-                    $results[] = [
-                        'lab'     => $lab,
-                        'name'    => $name,
-                        'action'  => $label,
-                        'ok'      => $ok,
-                        'editors' => $editorsbycourse[$lab->courseid] ?? [],
-                    ];
-                } else if ($warningdays > 0 && $lastwarn === 0 && $ref < $warnend) {
-                    $warnlabs[] = $lab;
+                    $success++;
+                } catch (\Throwable $e) {
+                    mtrace("  Error on lab {$lab->id}: " . $e->getMessage());
+                    $errors++;
+                    $ok = false;
                 }
+                $results[] = [
+                    'lab'     => $lab,
+                    'name'    => $name,
+                    'action'  => $label,
+                    'ok'      => $ok,
+                    'editors' => $editorsbycourse[$lab->courseid] ?? [],
+                ];
             }
 
+            $warnlabs = $plan['warn'];
             if ($warnlabs) {
                 // Attach each lab's real deadline so the email can show it per lab, and warn
                 // with the soonest of them rather than a fixed now + warningdays.
@@ -172,5 +168,55 @@ class maintenance_task extends \core\task\scheduled_task {
         }
 
         mtrace("Virtual Lab maintenance: done. {$success} succeeded, {$errors} failed.");
+    }
+
+    /**
+     * Decides, for every batch with a lifecycle, which labs are processed and which are warned.
+     *
+     * Nothing is read or changed here, so the names and editors of the labs can be loaded for
+     * the ones that need them only.
+     *
+     * @param \stdClass[] $batches     Batches with a lifecycle, indexed by ID.
+     * @param array       $labsbybatch Lab rows grouped by batch ID.
+     * @return array[] One entry per batch that has something to do, with the keys batch, action,
+     *                 due (labs to process) and warn (labs to warn).
+     */
+    private function plan(array $batches, array $labsbybatch): array {
+        $plans = [];
+
+        foreach ($batches as $batch) {
+            $settings    = batch_settings::effective($batch);
+            $months      = $settings->lifecyclemonths;
+            $warningdays = $settings->warningdays;
+
+            $cutoff  = mktime(0, 0, 0, (int)date('n') - $months, (int)date('j'), (int)date('Y'));
+            $warnend = mktime(0, 0, 0, (int)date('n') - $months, (int)date('j') + $warningdays, (int)date('Y'));
+
+            $due  = [];
+            $warn = [];
+            foreach ($labsbybatch[$batch->id] ?? [] as $lab) {
+                $ref      = lifecycle::reference($batch, $lab);
+                $lastwarn = (int) $lab->lastwarn;
+                $noticed  = $warningdays <= 0
+                    || ($lastwarn > 0 && lifecycle::notice_end($lastwarn, $warningdays) <= time());
+
+                if ($ref < $cutoff && $noticed) {
+                    $due[] = $lab;
+                } else if ($warningdays > 0 && $lastwarn === 0 && $ref < $warnend) {
+                    $warn[] = $lab;
+                }
+            }
+
+            if ($due || $warn) {
+                $plans[$batch->id] = [
+                    'batch'  => $batch,
+                    'action' => $settings->lifecycleaction,
+                    'due'    => $due,
+                    'warn'   => $warn,
+                ];
+            }
+        }
+
+        return $plans;
     }
 }

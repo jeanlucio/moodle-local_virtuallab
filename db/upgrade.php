@@ -87,9 +87,10 @@ function local_virtuallab_upgrade_allow_role_management(): void {
     foreach (['assign', 'override', 'switch', 'view'] as $type) {
         $table = "role_allow_{$type}";
         $column = "allow{$type}";
+        $allow = "core_role_set_{$type}_allowed";
         $current = $DB->get_fieldset_select($table, $column, 'roleid = ?', [$roleid]);
         foreach (array_diff($DB->get_fieldset_select($table, $column, 'roleid = ?', [$sourceid]), $current) as $targetid) {
-            $DB->insert_record($table, (object) ['roleid' => $roleid, $column => $targetid]);
+            $allow($roleid, $targetid);
         }
     }
 }

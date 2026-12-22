@@ -522,4 +522,36 @@ final class maintenance_task_test extends advanced_testcase {
 
         $this->assertLessThanOrEqual(1, $DB->perf_get_reads() - $before);
     }
+
+    /**
+     * Names and editors are loaded only for the labs that are processed, so a night with
+     * nothing due reads the batches and their labs and nothing else.
+     */
+    public function test_task_reads_names_and_editors_only_for_due_labs(): void {
+        global $DB;
+
+        set_config('lifecycle_months', 6, 'local_virtuallab');
+        set_config('lifecycle_action', maintenance_task::ACTION_RESET, 'local_virtuallab');
+        ['batchid' => $recent] = $this->create_batch_with_labs(2);
+        ['batchid' => $old] = $this->create_batch_with_labs(1);
+        set_config('lifecycle_epoch', 1, 'local_virtuallab');
+
+        $before = $DB->perf_get_reads();
+        $this->run_task();
+        $idle = $DB->perf_get_reads() - $before;
+        // The batches, their labs and the plugin settings: no course names and no editors.
+        $this->assertLessThanOrEqual(3, $idle);
+
+        $this->backdate_labs($old, 12);
+        $sink = $this->redirectEmails();
+        $this->run_task();
+        $sink->close();
+
+        $this->assertEquals(0, $DB->count_records_select(
+            'local_virtuallab_courses',
+            'batchid = ? AND lastreset > 0',
+            [$recent]
+        ));
+        $this->assertGreaterThan(0, (int) $DB->get_field('local_virtuallab_courses', 'lastreset', ['batchid' => $old]));
+    }
 }

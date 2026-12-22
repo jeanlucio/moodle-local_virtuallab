@@ -38,7 +38,8 @@ use local_virtuallab\local\course_factory;
  */
 final class access_test extends advanced_testcase {
     /**
-     * The role screens warn about personal data, and about data loss for the management capability.
+     * The role screens warn about personal data, and about data loss for the management capability,
+     * and the panel capability counts as a write one because it enrols and unenrols the user.
      */
     public function test_capabilities_declare_their_risks(): void {
         $this->assertEquals(
@@ -46,6 +47,7 @@ final class access_test extends advanced_testcase {
             get_capability_info('local/virtuallab:manage')->riskbitmask
         );
         $this->assertEquals(RISK_PERSONAL, get_capability_info('local/virtuallab:view')->riskbitmask);
+        $this->assertSame('write', get_capability_info('local/virtuallab:view')->captype);
     }
 
     /**

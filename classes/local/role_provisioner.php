@@ -66,7 +66,9 @@ class role_provisioner {
         $systemcontext = \context_system::instance();
 
         // Rebuild the site-level capability set so re-provisioning cannot leave stale caps. Overrides
-        // an administrator set for this role in a category or course are not ours to remove.
+        // an administrator set for this role in a category or course are not ours to remove. This is
+        // the same single delete the core makes in reset_role_capabilities(), followed by one
+        // assign_capability() per capability; removing them one by one would only log noise.
         $DB->delete_records('role_capabilities', ['roleid' => $roleid, 'contextid' => $systemcontext->id]);
 
         // Mirror the editingteacher capabilities (course content, grades, enrolments), applied
