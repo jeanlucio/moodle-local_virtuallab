@@ -1,5 +1,55 @@
 # Changelog — Virtual Lab
 
+## [v1.1.0] — 2026-12-22
+
+### Security
+
+- **Session key required on destructive actions** — resetting or deleting a lab and deleting
+  a batch accepted any value as the session key. They now refuse a missing or wrong key, so a
+  forged link can no longer delete a batch.
+- **Report exports limited to spreadsheets** — the export accepted any data format installed
+  on the site, and the HTML and PDF writers printed course names as live markup. Only CSV,
+  Excel and ODS are accepted now; anything else falls back to CSV.
+- **Teacher names are escaped** in the visitor notice and in the batch form.
+
+### Changed
+
+- **Resetting a lab clears what users left inside the activities** — forum posts,
+  submissions, quiz attempts, comments, groups and groupings are removed together with the
+  enrolments, so the next occupant no longer finds the previous one's work. The activities
+  themselves and the course content stay, and the confirmation text now says so.
+- **The student panel says what others can see** — slot holder names are shown to any
+  logged-in user, and a slot holder sees the email and activity of the lab's visitors. The
+  confirmation to become a slot holder says the name will be shown.
+- **Warnings before lifecycle actions** — changing the lifecycle policy of a batch or of the
+  site forgets the warnings already sent, and with warning emails on no lab is reset or deleted
+  before the whole notice period has passed since its warning.
+- **Responsible teachers can enrol people in their labs** — the delegated role can manage the
+  same roles as the editing teacher.
+- **Co-responsible teacher by email** — a teacher who cannot search the site's users adds a
+  co-responsible by exact email address.
+- **Usage report without a log store** — the report says when no log store is enabled instead
+  of showing "Never" and 0.
+- **Editor slots are locked per batch**, so one user cannot take editor slots in two labs at
+  once.
+- **Lifecycle emails** show course names once escaped and without HTML entities in the
+  subject.
+- The capabilities declare their risks, and `local/virtuallab:view` is a write capability.
+
+### Fixed
+
+- **Deleting a batch removes everything it owns** — responsible teachers and checklist tasks
+  were left behind, and a lab whose course no longer existed stopped the deletion halfway.
+  Deleting a batch subcategory on the core course management screen no longer leaves the batch
+  behind with the lifecycle task still acting on courses no plugin screen showed. An upgrade
+  step removes what earlier versions left; no course is touched.
+- **Role assignments of a deleted batch** are removed even when its subcategory has to stay.
+- **Negative lifecycle months** made every lab overdue; a negative value saved earlier now
+  counts as off.
+- **A batch override of zero slot holders** saved by earlier versions made every lab of the
+  batch show as full; it now falls back to the site setting.
+- **Uninstalling** removes the delegated role and its assignments.
+
 ## [v1.0.4] — 2026-12-03
 
 ### Fixed
