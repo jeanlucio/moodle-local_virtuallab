@@ -77,6 +77,39 @@ final class role_provisioner_test extends advanced_testcase {
     }
 
     /**
+     * Provisioning again writes nothing when the role is already right, and fixes only what drifted:
+     * an extra capability goes away and a missing or changed one comes back.
+     */
+    public function test_reprovisioning_writes_only_the_difference(): void {
+        global $DB;
+
+        $roleid = role_provisioner::ensure_role();
+        $systemid = \context_system::instance()->id;
+        $where = ['roleid' => $roleid, 'contextid' => $systemid];
+        $before = $DB->get_records_menu('role_capabilities', $where, 'capability', 'capability, permission');
+
+        $sink = $this->redirectEvents();
+        role_provisioner::ensure_role();
+        $this->assertCount(0, $sink->get_events());
+        $sink->close();
+
+        assign_capability('moodle/site:config', CAP_ALLOW, $roleid, $systemid, true);
+        assign_capability('moodle/course:view', CAP_PREVENT, $roleid, $systemid, true);
+        unassign_capability('local/virtuallab:manage', $roleid, $systemid);
+
+        $sink = $this->redirectEvents();
+        role_provisioner::ensure_role();
+        $events = $sink->get_events();
+        $sink->close();
+
+        $this->assertCount(3, $events);
+        $this->assertEquals(
+            $before,
+            $DB->get_records_menu('role_capabilities', $where, 'capability', 'capability, permission')
+        );
+    }
+
+    /**
      * Uninstalling removes the delegated role and its assignments, whatever the core leaves, and
      * keeps the assignments of other roles and the categories of the batches.
      */

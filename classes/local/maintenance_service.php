@@ -190,10 +190,19 @@ class maintenance_service {
     /**
      * Removes every row the plugin holds about a batch. Lab courses are left as they are.
      *
+     * Also removes the responsible teachers' role assignments: the batch subcategory is only
+     * deleted when it is empty and owned by the plugin, and an assignment the plugin made
+     * would otherwise outlive the batch in a category that stays, where an administrator
+     * cannot remove it by hand.
+     *
      * @param int $batchid Batch ID.
      */
     public function forget_batch(int $batchid): void {
-        global $DB;
+        global $CFG, $DB;
+
+        require_once($CFG->dirroot . '/lib/accesslib.php');
+
+        role_unassign_all(['component' => 'local_virtuallab', 'itemid' => $batchid]);
 
         $DB->delete_records('local_virtuallab_courses', ['batchid' => $batchid]);
         $DB->delete_records('local_virtuallab_batch_tasks', ['batchid' => $batchid]);
@@ -230,12 +239,15 @@ class maintenance_service {
      *
      * Fetches editingteacher, teacher and student role IDs dynamically so the
      * reset unenrols all users regardless of site-specific role configuration.
+     * Each module only deletes its own user data (posts, submissions, attempts) when its
+     * own flags are set, so the module defaults are loaded the way the core course reset
+     * form does; otherwise the next occupant of the lab would find the previous one's work.
      *
      * @param int $courseid Course to reset.
      * @return \stdClass Reset parameters accepted by reset_course_userdata().
      */
     private function build_reset_data(int $courseid): \stdClass {
-        global $DB;
+        global $CFG, $DB;
 
         $roles = $DB->get_records_list(
             'role',
@@ -255,12 +267,32 @@ class maintenance_service {
         $data->reset_completion         = 1;
         $data->reset_roles_overrides    = 1;
         $data->reset_roles_local        = 1;
+        $data->reset_comments           = 1;
         // Grade cleanup happens when users are unenrolled; grade_course_reset() warns on false when no items exist.
         $data->reset_gradebook_grades   = 0;
         $data->reset_gradebook_items    = 0;
-        $data->reset_groups_remove      = 0;
-        $data->reset_groupings_remove   = 0;
+        $data->reset_groups_remove      = 1;
+        $data->reset_groupings_remove   = 1;
         $data->unenrol_users            = $roleids;
+
+        $course = get_course($courseid);
+        foreach ($DB->get_fieldset_select('modules', 'name', '1 = 1') as $modname) {
+            $modfile = $CFG->dirroot . '/mod/' . $modname . '/lib.php';
+            if (!file_exists($modfile)) {
+                continue;
+            }
+            require_once($modfile);
+            $defaultsfunction = $modname . '_reset_course_form_defaults';
+            if (!function_exists($defaultsfunction)) {
+                continue;
+            }
+            // The options set above are decided by this plugin and are never overridden.
+            foreach (($defaultsfunction($course) ?: []) as $name => $value) {
+                if (!isset($data->$name)) {
+                    $data->$name = $value;
+                }
+            }
+        }
 
         return $data;
     }

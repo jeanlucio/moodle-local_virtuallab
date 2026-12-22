@@ -250,4 +250,62 @@ final class maintenance_service_test extends advanced_testcase {
         $this->assertSame(0, $DB->count_records('local_virtuallab_batch_teachers', ['batchid' => $batchid]));
         $this->assertSame(0, $DB->count_records('local_virtuallab_batch_tasks', ['batchid' => $batchid]));
     }
+
+    /**
+     * A reset also clears what the occupants left inside the activities: forum posts, comments
+     * and groups, while the activities themselves stay.
+     */
+    public function test_reset_lab_clears_user_data_inside_activities(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/comment/lib.php');
+
+        ['batchid' => $batchid, 'courseids' => $courseids] = $this->create_batch_with_labs(1);
+        $courseid = (int) $courseids[0];
+        $generator = $this->getDataGenerator();
+        $student = $generator->create_user();
+        $generator->enrol_user($student->id, $courseid, 'student');
+        $forum = $generator->create_module('forum', ['course' => $courseid]);
+        $generator->get_plugin_generator('mod_forum')->create_discussion([
+            'course' => $courseid,
+            'forum' => $forum->id,
+            'userid' => $student->id,
+        ]);
+        $generator->create_group(['courseid' => $courseid]);
+        $DB->insert_record('comments', (object) [
+            'contextid' => \context_course::instance($courseid)->id,
+            'component' => 'block_comments',
+            'commentarea' => 'page_comments',
+            'itemid' => 0,
+            'content' => 'Left by a previous occupant',
+            'format' => FORMAT_PLAIN,
+            'userid' => $student->id,
+            'timecreated' => time(),
+        ]);
+        $this->assertSame(1, $DB->count_records('forum_discussions', ['forum' => $forum->id]));
+
+        $lab = $DB->get_record('local_virtuallab_courses', ['batchid' => $batchid]);
+        (new maintenance_service())->reset_lab((int) $lab->id, $batchid);
+
+        $this->assertSame(0, $DB->count_records('forum_discussions', ['forum' => $forum->id]));
+        $this->assertSame(0, $DB->count_records('groups', ['courseid' => $courseid]));
+        $this->assertSame(0, $DB->count_records('comments', ['contextid' => \context_course::instance($courseid)->id]));
+        $this->assertTrue($DB->record_exists('forum', ['id' => $forum->id]));
+    }
+
+    /**
+     * Deleting a batch whose subcategory has to stay still removes the teachers' role assignments.
+     */
+    public function test_delete_batch_removes_role_assignments_when_the_category_stays(): void {
+        global $DB;
+
+        ['batchid' => $batchid] = $this->create_batch_with_labs(1);
+        $categoryid = (int) $DB->get_field('local_virtuallab_batches', 'categoryid', ['id' => $batchid]);
+        $this->getDataGenerator()->create_course(['category' => $categoryid]);
+        $this->assertTrue($DB->record_exists('role_assignments', ['component' => 'local_virtuallab', 'itemid' => $batchid]));
+
+        (new maintenance_service())->delete_batch($batchid);
+
+        $this->assertTrue($DB->record_exists('course_categories', ['id' => $categoryid]));
+        $this->assertFalse($DB->record_exists('role_assignments', ['component' => 'local_virtuallab', 'itemid' => $batchid]));
+    }
 }

@@ -65,33 +65,39 @@ class role_provisioner {
 
         $systemcontext = \context_system::instance();
 
-        // Rebuild the site-level capability set so re-provisioning cannot leave stale caps. Overrides
-        // an administrator set for this role in a category or course are not ours to remove. This is
-        // the same single delete the core makes in reset_role_capabilities(), followed by one
-        // assign_capability() per capability; removing them one by one would only log noise.
-        $DB->delete_records('role_capabilities', ['roleid' => $roleid, 'contextid' => $systemcontext->id]);
-
-        // Mirror the editingteacher capabilities (course content, grades, enrolments), applied
-        // only where the role is assigned (the batch subcategory). One-off provisioning. The
-        // overrides the site made for editingteacher in other contexts do not belong to this role.
+        // Mirror the editingteacher capabilities (course content, grades, enrolments) in the system
+        // context, applied only where the role is assigned (the batch subcategory), plus entering the
+        // courses without enrolling and managing the batch. Overrides an administrator set for this
+        // role in a category or course are not ours to touch, and neither are those the site made
+        // for editingteacher in other contexts.
         $sourceid = (int) $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        $desired = [
+            'moodle/course:view' => CAP_ALLOW,
+            'moodle/course:viewhiddensections' => CAP_ALLOW,
+            'local/virtuallab:manage' => CAP_ALLOW,
+        ];
         if ($sourceid) {
             $source = ['roleid' => $sourceid, 'contextid' => $systemcontext->id];
-            foreach ($DB->get_records('role_capabilities', $source) as $capability) {
-                assign_capability(
-                    $capability->capability,
-                    $capability->permission,
-                    $roleid,
-                    $capability->contextid,
-                    true
-                );
-            }
+            $mirrored = $DB->get_records_menu('role_capabilities', $source, '', 'capability, permission');
+            $desired = $desired + $mirrored;
         }
 
-        // On top of editingteacher: enter the courses without enrolling, and manage the batch.
-        assign_capability('moodle/course:view', CAP_ALLOW, $roleid, $systemcontext->id, true);
-        assign_capability('moodle/course:viewhiddensections', CAP_ALLOW, $roleid, $systemcontext->id, true);
-        assign_capability('local/virtuallab:manage', CAP_ALLOW, $roleid, $systemcontext->id, true);
+        // Only the difference is written, so re-provisioning an existing role stays quiet instead
+        // of logging an unassign and an assign event for every capability.
+        $current = $DB->get_records_menu(
+            'role_capabilities',
+            ['roleid' => $roleid, 'contextid' => $systemcontext->id],
+            '',
+            'capability, permission'
+        );
+        foreach (array_keys(array_diff_key($current, $desired)) as $capability) {
+            unassign_capability($capability, $roleid, $systemcontext->id);
+        }
+        foreach ($desired as $capability => $permission) {
+            if (!isset($current[$capability]) || (int) $current[$capability] !== (int) $permission) {
+                assign_capability($capability, $permission, $roleid, $systemcontext->id, true);
+            }
+        }
 
         if ($sourceid) {
             self::copy_allowed_roles($sourceid, $roleid);
