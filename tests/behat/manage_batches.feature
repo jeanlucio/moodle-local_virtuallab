@@ -39,3 +39,9 @@ Feature: Manage Virtual Lab batches
     When I press "Continue"
     Then I should see "Batch and all its labs deleted successfully"
     And I should not see "Interface 2026/1"
+
+  Scenario: A forged session key does not delete a batch
+    Given a virtual lab batch "Interface 2026/1" exists with teacher "teacher1" and 1 labs
+    When I open the delete link of the virtual lab batch "Interface 2026/1" with a forged session key
+    Then I should see "Your session has most likely timed out"
+    And the virtual lab batch "Interface 2026/1" should still exist

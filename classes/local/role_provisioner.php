@@ -65,14 +65,17 @@ class role_provisioner {
 
         $systemcontext = \context_system::instance();
 
-        // Rebuild the capability set from scratch so re-provisioning cannot leave stale caps.
-        $DB->delete_records('role_capabilities', ['roleid' => $roleid]);
+        // Rebuild the site-level capability set so re-provisioning cannot leave stale caps. Overrides
+        // an administrator set for this role in a category or course are not ours to remove.
+        $DB->delete_records('role_capabilities', ['roleid' => $roleid, 'contextid' => $systemcontext->id]);
 
         // Mirror the editingteacher capabilities (course content, grades, enrolments), applied
-        // only where the role is assigned (the batch subcategory). One-off provisioning.
+        // only where the role is assigned (the batch subcategory). One-off provisioning. The
+        // overrides the site made for editingteacher in other contexts do not belong to this role.
         $sourceid = (int) $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
         if ($sourceid) {
-            foreach ($DB->get_records('role_capabilities', ['roleid' => $sourceid]) as $capability) {
+            $source = ['roleid' => $sourceid, 'contextid' => $systemcontext->id];
+            foreach ($DB->get_records('role_capabilities', $source) as $capability) {
                 assign_capability(
                     $capability->capability,
                     $capability->permission,

@@ -307,4 +307,46 @@ final class batch_manager_test extends advanced_testcase {
         $this->assertStringContainsString('"Design & Code"', $messages[0]->subject);
         $this->assertStringNotContainsString('&amp;', $messages[0]->subject);
     }
+
+    /**
+     * Counts the queries to list the batches as a user, with nothing loaded beforehand.
+     *
+     * @param \stdClass $user The user listing the batches.
+     * @return int Reads of the database.
+     */
+    private function reads_to_list_batches_as(\stdClass $user): int {
+        global $DB;
+
+        $this->setUser($user);
+        accesslib_clear_all_caches_for_unit_testing();
+        \context_helper::reset_caches();
+        $before = $DB->perf_get_reads();
+        $batches = (new batch_manager())->list_batches();
+        $reads = $DB->perf_get_reads() - $before;
+        $this->assertCount(1, $batches);
+
+        return $reads;
+    }
+
+    /**
+     * A responsible teacher lists only their batch, and the cost does not grow with the other
+     * batches of the site.
+     */
+    public function test_list_batches_for_a_teacher_does_not_query_per_batch(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $teacher = $this->getDataGenerator()->create_user();
+        $mgr = new batch_manager();
+        $mgr->create_batch('Own batch', [$teacher->id], 'Lab');
+        $mgr->create_batch('Other 1', [$this->getDataGenerator()->create_user()->id], 'Lab');
+        $few = $this->reads_to_list_batches_as($teacher);
+
+        $this->setAdminUser();
+        for ($i = 2; $i <= 6; $i++) {
+            $mgr->create_batch("Other {$i}", [$this->getDataGenerator()->create_user()->id], 'Lab');
+        }
+        $many = $this->reads_to_list_batches_as($teacher);
+
+        $this->assertSame($few, $many);
+    }
 }

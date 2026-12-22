@@ -133,6 +133,36 @@ class behat_local_virtuallab extends behat_base {
     }
 
     /**
+     * Opens the delete link of a batch with a session key that is not the user's.
+     *
+     * @When I open the delete link of the virtual lab batch :name with a forged session key
+     * @param string $name Batch name created earlier in the scenario.
+     */
+    public function i_open_the_delete_link_with_a_forged_session_key(string $name): void {
+        $url = new moodle_url('/local/virtuallab/manage.php', [
+            'action'        => 'deletebatch',
+            'targetbatchid' => $this->get_batchid($name),
+            'confirm'       => 1,
+            'sesskey'       => 'forged',
+        ]);
+        $this->execute('behat_general::i_visit', [$url->out_as_local_url(false)]);
+    }
+
+    /**
+     * Checks that a batch created earlier in the scenario is still in the database.
+     *
+     * @Then the virtual lab batch :name should still exist
+     * @param string $name Batch name created earlier in the scenario.
+     */
+    public function the_virtual_lab_batch_should_still_exist(string $name): void {
+        global $DB;
+
+        if (!$DB->record_exists('local_virtuallab_batches', ['id' => $this->get_batchid($name)])) {
+            throw new \Exception("The Virtual Lab batch '{$name}' was deleted.");
+        }
+    }
+
+    /**
      * Returns the database ID of a batch created earlier in the scenario.
      *
      * @param string $name Batch name.

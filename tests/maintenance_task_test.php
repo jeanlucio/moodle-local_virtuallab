@@ -505,4 +505,21 @@ final class maintenance_task_test extends advanced_testcase {
         $this->assertStringNotContainsString('Labo un', $body);
         $this->assertStringNotContainsString('multilang', $body);
     }
+
+    /**
+     * With no lifecycle scheduled in any batch, the task reads the batches and nothing else,
+     * however many labs the site holds.
+     */
+    public function test_task_reads_no_labs_when_no_lifecycle_is_scheduled(): void {
+        global $DB;
+
+        set_config('lifecycle_months', 0, 'local_virtuallab');
+        $this->create_batch_with_labs(3);
+        $this->create_batch_with_labs(2);
+
+        $before = $DB->perf_get_reads();
+        $this->run_task();
+
+        $this->assertLessThanOrEqual(1, $DB->perf_get_reads() - $before);
+    }
 }

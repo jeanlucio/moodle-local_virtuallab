@@ -336,8 +336,10 @@ class batch_manager {
         $batches = $DB->get_records_sql($sql);
 
         if ($batches) {
-            $this->attach_teacher_names($batches);
             $batches = $this->filter_manageable($batches);
+            if ($batches) {
+                $this->attach_teacher_names($batches);
+            }
         }
 
         return $batches;
@@ -355,11 +357,38 @@ class batch_manager {
             return $batches;
         }
 
+        $this->preload_category_contexts(array_map(fn($batch) => (int) $batch->categoryid, $batches));
+
         return array_filter($batches, static function (\stdClass $batch): bool {
             $context = \context_coursecat::instance($batch->categoryid, IGNORE_MISSING);
 
             return $context && has_capability('local/virtuallab:manage', $context);
         });
+    }
+
+    /**
+     * Loads the contexts of several categories in one query, so checking each does not query again.
+     *
+     * @param int[] $categoryids Course category IDs.
+     * @return void
+     */
+    private function preload_category_contexts(array $categoryids): void {
+        global $DB;
+
+        [$insql, $params] = $DB->get_in_or_equal($categoryids, SQL_PARAMS_NAMED);
+        $params['ctxlevel'] = CONTEXT_COURSECAT;
+        $columns = \context_helper::get_preload_record_columns_sql('ctx');
+        $records = $DB->get_recordset_sql(
+            "SELECT $columns
+               FROM {context} ctx
+              WHERE ctx.contextlevel = :ctxlevel
+                AND ctx.instanceid $insql",
+            $params
+        );
+        foreach ($records as $record) {
+            \context_helper::preload_from_record($record);
+        }
+        $records->close();
     }
 
     /**

@@ -67,8 +67,19 @@ class maintenance_task extends \core\task\scheduled_task {
     public function execute(): void {
         global $DB;
 
-        $batches = $DB->get_records('local_virtuallab_batches');
-        $alllabs = $batches ? $DB->get_records('local_virtuallab_courses') : [];
+        $batches = array_filter(
+            $DB->get_records('local_virtuallab_batches'),
+            static function (\stdClass $batch): bool {
+                $settings = batch_settings::effective($batch);
+
+                return $settings->lifecyclemonths > 0 && $settings->lifecycleaction > 0;
+            }
+        );
+        $alllabs = [];
+        if ($batches) {
+            [$insql, $params] = $DB->get_in_or_equal(array_keys($batches), SQL_PARAMS_NAMED);
+            $alllabs = $DB->get_records_select('local_virtuallab_courses', "batchid $insql", $params);
+        }
 
         if (empty($alllabs)) {
             mtrace('Virtual Lab maintenance: no labs to process.');
@@ -97,10 +108,6 @@ class maintenance_task extends \core\task\scheduled_task {
             $months      = $settings->lifecyclemonths;
             $action      = $settings->lifecycleaction;
             $warningdays = $settings->warningdays;
-
-            if ($months <= 0 || $action <= 0) {
-                continue;
-            }
 
             $cutoff  = mktime(0, 0, 0, (int)date('n') - $months, (int)date('j'), (int)date('Y'));
             $warnend = mktime(0, 0, 0, (int)date('n') - $months, (int)date('j') + $warningdays, (int)date('Y'));

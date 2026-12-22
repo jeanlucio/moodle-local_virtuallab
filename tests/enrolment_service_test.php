@@ -30,7 +30,7 @@ use local_virtuallab\local\course_factory;
 use local_virtuallab\local\enrolment_service;
 
 /**
- * Tests the editor enrolment cap, the one-editor rule and the per-course lock.
+ * Tests the editor enrolment cap, the one-editor rule and the per-batch lock.
  *
  * @package    local_virtuallab
  * @copyright  2026 Jean Lúcio
@@ -120,5 +120,30 @@ final class enrolment_service_test extends advanced_testcase {
         $this->assertNotEmpty($service->error_message('full'));
         $this->assertNotEmpty($service->error_message('elsewhere'));
         $this->assertNotEmpty($service->error_message('busy'));
+    }
+
+    /**
+     * The lock is held for the whole batch, so two requests of one user cannot take editor
+     * slots in two labs at once: while one is inside, an enrolment in any other lab waits.
+     */
+    public function test_enrol_editor_waits_for_the_batch_lock(): void {
+        global $CFG;
+
+        ['batch' => $batch, 'labs' => $labs] = $this->make_batch(2, 3);
+        $student = $this->getDataGenerator()->create_user();
+
+        // The PostgreSQL advisory locks are re-entrant in one process, which would hide the wait.
+        $CFG->lock_factory = '\core\lock\file_lock_factory';
+        $factory = \core\lock\lock_config::get_lock_factory('local_virtuallab');
+        $lock = $factory->get_lock('editorenrol_batch_' . $batch->id, 1);
+        $this->assertNotFalse($lock);
+        try {
+            $result = (new enrolment_service())->enrol_editor($labs[1], $batch, (int) $student->id);
+        } finally {
+            $lock->release();
+        }
+
+        $this->assertSame('busy', $result);
+        $this->assertFalse(is_enrolled(\context_course::instance($labs[1]->courseid), $student));
     }
 }

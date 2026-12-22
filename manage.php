@@ -185,7 +185,7 @@ if ($batchid) {
             exit;
         }
 
-        confirm_sesskey();
+        require_sesskey();
         $service = new maintenance_service();
         $service->reset_lab($labid, $batchid);
         redirect(
@@ -219,7 +219,7 @@ if ($batchid) {
             exit;
         }
 
-        confirm_sesskey();
+        require_sesskey();
         $service = new maintenance_service();
         $service->delete_lab($labid, $batchid);
         redirect(
@@ -412,7 +412,7 @@ if ($action === 'deletebatch') {
         exit;
     }
 
-    confirm_sesskey();
+    require_sesskey();
     $service = new maintenance_service();
     $service->delete_batch($targetbatchid);
     redirect(

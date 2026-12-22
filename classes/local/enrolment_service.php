@@ -68,8 +68,9 @@ class enrolment_service {
     }
 
     /**
-     * Enrols the user as editor under a per-course lock, re-checking the cap inside it so
-     * two simultaneous requests cannot both exceed the limit.
+     * Enrols the user as editor under a per-batch lock, re-checking the rules inside it so two
+     * simultaneous requests cannot both exceed the limit of a lab or make one user an editor
+     * of two labs of the batch.
      *
      * @param \stdClass $lab    Lab record with courseid and enrolid.
      * @param \stdClass $batch  Batch record.
@@ -83,7 +84,7 @@ class enrolment_service {
         require_once($CFG->libdir . '/enrollib.php');
 
         $lockfactory = \core\lock\lock_config::get_lock_factory('local_virtuallab');
-        $lock        = $lockfactory->get_lock('editorenrol_' . (int) $lab->courseid, self::LOCK_TIMEOUT);
+        $lock        = $lockfactory->get_lock('editorenrol_batch_' . (int) $batch->id, self::LOCK_TIMEOUT);
         if (!$lock) {
             return 'busy';
         }
