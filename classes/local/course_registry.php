@@ -29,18 +29,6 @@ namespace local_virtuallab\local;
  */
 class course_registry {
     /**
-     * Returns true if the given course ID is managed by Virtual Lab.
-     *
-     * @param int $courseid Moodle course ID.
-     * @return bool
-     */
-    public function is_managed(int $courseid): bool {
-        global $DB;
-
-        return $DB->record_exists('local_virtuallab_courses', ['courseid' => $courseid]);
-    }
-
-    /**
      * Returns the lab record for the given lab row ID, validating it belongs to the given batch.
      *
      * @param int $labid   Row ID in local_virtuallab_courses (PK).

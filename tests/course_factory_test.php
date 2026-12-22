@@ -144,4 +144,25 @@ final class course_factory_test extends advanced_testcase {
         [$twosections] = (new course_factory())->create_labs($batchid, 1);
         $this->assertEquals(3, $DB->count_records('course_sections', ['course' => $twosections]));
     }
+
+    /**
+     * A lab whose generated shortname is already taken by another course gets a numeric suffix
+     * instead of failing on the unique shortname constraint.
+     */
+    public function test_create_labs_resolves_shortname_collisions(): void {
+        global $DB;
+
+        ['batchid' => $batchid] = $this->create_batch();
+        $factory = new course_factory();
+        $first = $factory->create_labs($batchid, 1)[0];
+        $firstshort = $DB->get_field('course', 'shortname', ['id' => $first], MUST_EXIST);
+        $this->assertStringContainsString('lab01', $firstshort);
+
+        $taken = str_replace('lab01', 'lab02', $firstshort);
+        $this->getDataGenerator()->create_course(['shortname' => $taken]);
+
+        $second = $factory->create_labs($batchid, 1)[0];
+
+        $this->assertSame($taken . '-1', $DB->get_field('course', 'shortname', ['id' => $second], MUST_EXIST));
+    }
 }

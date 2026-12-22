@@ -157,4 +157,73 @@ final class report_repository_test extends advanced_testcase {
         $this->assertStringContainsString($unavailable, $detailcsv);
         $this->assertStringNotContainsString(get_string('report_never', 'local_virtuallab'), $overviewcsv);
     }
+
+    /**
+     * The pagination total counts the enrolments of the batch's labs only, and leaves out deleted users.
+     */
+    public function test_count_batch_enrolments(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $teacher = $this->getDataGenerator()->create_user();
+        $batchid = (new batch_manager())->create_batch('Count Batch', [$teacher->id], 'Lab');
+        $otherid = (new batch_manager())->create_batch('Other Batch', [$teacher->id], 'Lab');
+        $courseids = (new course_factory())->create_labs($batchid, 2);
+        $othercourse = (new course_factory())->create_labs($otherid, 1)[0];
+        $repository = new report_repository();
+        $this->assertSame(0, $repository->count_batch_enrolments($batchid));
+
+        $first = $this->getDataGenerator()->create_user();
+        $second = $this->getDataGenerator()->create_user();
+        $gone = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($first->id, $courseids[0], 'student', 'manual');
+        $this->getDataGenerator()->enrol_user($first->id, $courseids[1], 'student', 'manual');
+        $this->getDataGenerator()->enrol_user($second->id, $courseids[0], 'student', 'manual');
+        $this->getDataGenerator()->enrol_user($gone->id, $courseids[0], 'student', 'manual');
+        $this->getDataGenerator()->enrol_user($first->id, $othercourse, 'student', 'manual');
+        $this->assertSame(4, $repository->count_batch_enrolments($batchid));
+
+        delete_user($gone);
+        $this->assertSame(3, $repository->count_batch_enrolments($batchid));
+        $this->assertSame(1, $repository->count_batch_enrolments($otherid));
+    }
+
+    /**
+     * The lab detail shows, on screen and in the export, what each student did in the lab.
+     */
+    public function test_lab_detail_lists_the_events_of_each_student(): void {
+        global $DB, $PAGE;
+
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $this->set_standard_log(true);
+        $this->setAdminUser();
+
+        $teacher = $this->getDataGenerator()->create_user();
+        $batchid = (new batch_manager())->create_batch('Detail Batch', [$teacher->id], 'Lab');
+        $courseid = (new course_factory())->create_labs($batchid, 1)[0];
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $courseid, 'student', 'manual');
+        $this->setUser($student);
+        \core\event\course_viewed::create(['context' => \context_course::instance($courseid)])->trigger();
+        $this->setAdminUser();
+
+        $batch = (new batch_manager())->get_batch($batchid);
+        $labid = (int) $DB->get_field('local_virtuallab_courses', 'id', ['courseid' => $courseid], MUST_EXIST);
+        $lab = (new course_registry())->get_lab_for_batch($labid, $batchid);
+        $repository = new report_repository();
+        $users = $repository->get_lab_enrolments($labid, $batchid);
+        $breakdown = $repository->get_lab_event_breakdown($courseid, [(int) $student->id]);
+        $this->assertCount(1, $breakdown[$student->id]);
+
+        $html = $PAGE->get_renderer('local_virtuallab')->render_report_lab_detail($batch, $lab, $users, [], $breakdown);
+        $this->assertStringContainsString(report_repository::action_label('viewed'), $html);
+
+        ob_start();
+        (new report_exporter())->export_lab_detail($lab, $batchid, 'csv');
+        $csv = ob_get_clean();
+        $this->assertStringContainsString(fullname($student), $csv);
+        $this->assertStringContainsString(report_repository::action_label('viewed'), $csv);
+        $this->assertStringNotContainsString(get_string('report_never', 'local_virtuallab'), $csv);
+    }
 }

@@ -554,4 +554,35 @@ final class maintenance_task_test extends advanced_testcase {
         ));
         $this->assertGreaterThan(0, (int) $DB->get_field('local_virtuallab_courses', 'lastreset', ['batchid' => $old]));
     }
+
+    /**
+     * The scheduled task list shows the plugin's own name for the task.
+     */
+    public function test_task_name(): void {
+        $this->assertSame(get_string('task_maintenance', 'local_virtuallab'), (new maintenance_task())->get_name());
+    }
+
+    /**
+     * A lab that cannot be processed does not stop the labs after it, and the failure is reported.
+     */
+    public function test_failure_on_one_lab_does_not_stop_the_others(): void {
+        global $DB;
+
+        set_config('lifecycle_months', 6, 'local_virtuallab');
+        set_config('lifecycle_action', 1, 'local_virtuallab');
+
+        ['batchid' => $batchid] = $this->create_batch_with_labs(2);
+        $this->backdate_labs($batchid, 12);
+        $labs = $DB->get_records('local_virtuallab_courses', ['batchid' => $batchid], 'id');
+        [$broken, $healthy] = array_values($labs);
+        $DB->set_field('local_virtuallab_courses', 'courseid', 99999999, ['id' => $broken->id]);
+
+        ob_start();
+        (new maintenance_task())->execute();
+        $output = ob_get_clean();
+
+        $this->assertStringContainsString("Error on lab {$broken->id}", $output);
+        $this->assertEquals(0, (int) $DB->get_field('local_virtuallab_courses', 'lastreset', ['id' => $broken->id]));
+        $this->assertGreaterThan(0, (int) $DB->get_field('local_virtuallab_courses', 'lastreset', ['id' => $healthy->id]));
+    }
 }

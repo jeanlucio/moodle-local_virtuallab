@@ -27,7 +27,6 @@ namespace local_virtuallab;
 use core\hook\navigation\primary_extend;
 use core\hook\output\before_standard_top_of_body_html_generation;
 use local_virtuallab\local\batch_manager;
-use local_virtuallab\local\course_registry;
 
 /**
  * Hook callbacks.
@@ -98,10 +97,6 @@ class hook_callbacks {
         }
 
         $courseid = $context->instanceid;
-        if (!(new course_registry())->is_managed($courseid)) {
-            return;
-        }
-
         $batchid = $DB->get_field('local_virtuallab_courses', 'batchid', ['courseid' => $courseid]);
         if (!$batchid) {
             return;

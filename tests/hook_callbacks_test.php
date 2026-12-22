@@ -133,4 +133,109 @@ final class hook_callbacks_test extends advanced_testcase {
         $this->assertStringContainsString('&lt;i&gt;Ana&lt;/i&gt; A &amp; B', $hook->get_output());
         $this->assertStringNotContainsString('<i>Ana</i>', $hook->get_output());
     }
+
+    /**
+     * Creates a batch with one lab and returns the lab course.
+     *
+     * @param array $teacherids Responsible teachers of the batch.
+     * @return int The lab course ID.
+     */
+    private function create_lab(array $teacherids): int {
+        $this->setAdminUser();
+        $sink = $this->redirectMessages();
+        $batchid = (new batch_manager())->create_batch('Turma', $teacherids, 'Lab');
+        $sink->close();
+
+        return (new course_factory())->create_labs($batchid, 1)[0];
+    }
+
+    /**
+     * Runs the visitor notice hook for the current user on the given page and returns what it added.
+     *
+     * @param string $url     Page URL.
+     * @param \context $context Page context.
+     * @return string
+     */
+    private function visitor_notice(string $url, \context $context): string {
+        global $PAGE;
+
+        $PAGE->set_url($url);
+        $PAGE->set_context($context);
+        $hook = new before_standard_top_of_body_html_generation($PAGE->get_renderer('core'));
+        hook_callbacks::before_standard_top_of_body_html($hook);
+
+        return $hook->get_output();
+    }
+
+    /**
+     * A user who is not enrolled in a managed lab is told whom to ask for access.
+     */
+    public function test_visitor_notice_names_the_teacher(): void {
+        $teacher = $this->getDataGenerator()->create_user(['firstname' => 'Maria', 'lastname' => 'Souza']);
+        $courseid = $this->create_lab([$teacher->id]);
+
+        $this->setUser($this->getDataGenerator()->create_user());
+        $output = $this->visitor_notice('/course/view.php?id=' . $courseid, \context_course::instance($courseid));
+
+        $this->assertStringContainsString('Maria Souza', $output);
+    }
+
+    /**
+     * Pages outside a course, guests and logged-out requests get no notice.
+     */
+    public function test_visitor_notice_ignores_other_pages_and_users(): void {
+        $teacher = $this->getDataGenerator()->create_user();
+        $courseid = $this->create_lab([$teacher->id]);
+        $coursecontext = \context_course::instance($courseid);
+
+        $this->setUser($this->getDataGenerator()->create_user());
+        $this->assertSame('', $this->visitor_notice('/my/', \context_system::instance()));
+
+        $this->setGuestUser();
+        $this->assertSame('', $this->visitor_notice('/course/view.php?id=' . $courseid, $coursecontext));
+
+        $this->setUser(null);
+        $this->assertSame('', $this->visitor_notice('/course/view.php?id=' . $courseid, $coursecontext));
+    }
+
+    /**
+     * People who can already enter the lab, enrolled or not, are not told to ask for access.
+     */
+    public function test_visitor_notice_ignores_people_who_can_enter(): void {
+        $teacher = $this->getDataGenerator()->create_user();
+        $courseid = $this->create_lab([$teacher->id]);
+        $coursecontext = \context_course::instance($courseid);
+        $url = '/course/view.php?id=' . $courseid;
+
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $courseid, 'student');
+        $this->setUser($student);
+        $this->assertSame('', $this->visitor_notice($url, $coursecontext));
+
+        $this->setUser($teacher);
+        $this->assertSame('', $this->visitor_notice($url, $coursecontext));
+
+        $this->setAdminUser();
+        $this->assertSame('', $this->visitor_notice($url, $coursecontext));
+    }
+
+    /**
+     * A course that is not a lab, and a lab whose batch has no teachers left, get no notice.
+     */
+    public function test_visitor_notice_ignores_unmanaged_courses_and_batches_without_teachers(): void {
+        global $DB;
+
+        $other = $this->getDataGenerator()->create_course();
+        $this->setUser($this->getDataGenerator()->create_user());
+        $this->assertSame('', $this->visitor_notice('/course/view.php?id=' . $other->id, \context_course::instance($other->id)));
+
+        $teacher = $this->getDataGenerator()->create_user();
+        $courseid = $this->create_lab([$teacher->id]);
+        $DB->delete_records('local_virtuallab_batch_teachers', ['userid' => $teacher->id]);
+        $this->setUser($this->getDataGenerator()->create_user());
+        $this->assertSame(
+            '',
+            $this->visitor_notice('/course/view.php?id=' . $courseid, \context_course::instance($courseid))
+        );
+    }
 }

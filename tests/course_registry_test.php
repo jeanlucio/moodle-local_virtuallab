@@ -61,24 +61,6 @@ final class course_registry_test extends advanced_testcase {
     }
 
     /**
-     * is_managed returns true for a course registered by the plugin.
-     */
-    public function test_is_managed_returns_true_for_managed_course(): void {
-        ['courseids' => $courseids] = $this->create_batch_with_labs(1);
-
-        $registry = new course_registry();
-        $this->assertTrue($registry->is_managed($courseids[0]));
-    }
-
-    /**
-     * is_managed returns false for a course that was never registered.
-     */
-    public function test_is_managed_returns_false_for_unknown_course(): void {
-        $registry = new course_registry();
-        $this->assertFalse($registry->is_managed(99999));
-    }
-
-    /**
      * get_lab_for_batch returns the correct record with coursename populated.
      */
     public function test_get_lab_for_batch_returns_record_with_coursename(): void {
