@@ -83,6 +83,16 @@ final class enrolment_service_test extends advanced_testcase {
     }
 
     /**
+     * A batch that kept a slot holders override of 0 from an older version does not lock its labs.
+     */
+    public function test_enrol_editor_ignores_a_zero_override_saved_by_an_older_version(): void {
+        ['batch' => $batch, 'labs' => $labs] = $this->make_batch(1, 0);
+        $student = $this->getDataGenerator()->create_user();
+
+        $this->assertSame('', (new enrolment_service())->enrol_editor($labs[0], $batch, (int) $student->id));
+    }
+
+    /**
      * The cap is enforced: a second editor cannot join a lab that is already full.
      */
     public function test_enrol_editor_full(): void {

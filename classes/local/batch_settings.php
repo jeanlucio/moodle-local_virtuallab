@@ -72,8 +72,12 @@ class batch_settings {
     public static function effective(\stdClass $batch): \stdClass {
         $defaults = self::site_defaults();
 
+        // An override below 1 would mark every lab as full. Versions before 1.0.4 let a batch save
+        // one, and code can still write it, so it falls back to the site default as the setting does.
+        $maxteachers = self::resolve($batch->maxteachers ?? null, $defaults->maxteachers);
+
         return (object) [
-            'maxteachers'     => self::resolve($batch->maxteachers ?? null, $defaults->maxteachers),
+            'maxteachers'     => $maxteachers >= 1 ? $maxteachers : $defaults->maxteachers,
             'lifecyclemonths' => max(0, self::resolve($batch->lifecyclemonths ?? null, $defaults->lifecyclemonths)),
             'lifecycleaction' => max(0, self::resolve($batch->lifecycleaction ?? null, $defaults->lifecycleaction)),
             'warningdays'     => max(0, self::resolve($batch->warningdays ?? null, $defaults->warningdays)),

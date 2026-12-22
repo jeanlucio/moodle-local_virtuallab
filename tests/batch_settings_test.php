@@ -114,6 +114,20 @@ final class batch_settings_test extends advanced_testcase {
     }
 
     /**
+     * A slot holders override below 1, saved by an older version or by code, falls back to the
+     * site default; a valid override and an empty one keep their meaning.
+     */
+    public function test_override_below_one_falls_back_to_the_site_default(): void {
+        set_config('max_teachers_per_lab', 4, 'local_virtuallab');
+
+        foreach ([0, '0', -2] as $legacy) {
+            $this->assertSame(4, batch_settings::effective((object) ['maxteachers' => $legacy])->maxteachers);
+        }
+        $this->assertSame(2, batch_settings::effective((object) ['maxteachers' => 2])->maxteachers);
+        $this->assertSame(4, batch_settings::effective((object) ['maxteachers' => null])->maxteachers);
+    }
+
+    /**
      * The admin setting accepts only whole numbers from 1 up.
      */
     public function test_max_teachers_setting_accepts_only_positive_numbers(): void {

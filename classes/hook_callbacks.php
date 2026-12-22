@@ -52,6 +52,9 @@ class hook_callbacks {
 
         $systemcontext = \context_system::instance();
 
+        // One indexed lookup per page, deliberately not cached: the answer changes whenever the
+        // teachers of a batch change or a user is removed, and a stale entry would hide the link
+        // from a new teacher or keep it for a former one.
         $hasaccess = has_capability('local/virtuallab:manage', $systemcontext)
             || $DB->record_exists('local_virtuallab_batch_teachers', ['userid' => $USER->id]);
 
