@@ -150,7 +150,7 @@ final class report_repository_test extends advanced_testcase {
         (new report_exporter())->export_batch($batch, $batchid, 'csv');
         $overviewcsv = ob_get_clean();
         ob_start();
-        (new report_exporter())->export_lab_detail($batch, $lab, $batchid, 'csv');
+        (new report_exporter())->export_lab_detail($lab, $batchid, 'csv');
         $detailcsv = ob_get_clean();
 
         $this->assertStringContainsString($unavailable, $overviewcsv);

@@ -51,7 +51,7 @@ $exporter = new report_exporter();
 if ($labid) {
     $registry = new course_registry();
     $lab      = $registry->get_lab_for_batch($labid, $batchid);
-    $exporter->export_lab_detail($batch, $lab, $batchid, $format);
+    $exporter->export_lab_detail($lab, $batchid, $format);
 } else {
     $exporter->export_batch($batch, $batchid, $format);
 }

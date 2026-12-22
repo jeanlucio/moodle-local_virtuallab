@@ -114,13 +114,12 @@ class report_exporter {
      * One row is emitted per (student, event type) pair; students with no recorded
      * activity get a single row with the event columns left blank.
      *
-     * @param \stdClass $batch   Batch record.
      * @param \stdClass $lab     Lab record (with coursename and courseid).
      * @param int       $batchid Batch ID.
      * @param string    $format  Export format (csv, excel, ...).
      * @return void
      */
-    public function export_lab_detail(\stdClass $batch, \stdClass $lab, int $batchid, string $format): void {
+    public function export_lab_detail(\stdClass $lab, int $batchid, string $format): void {
         $repository = new report_repository();
         $courseid   = (int) $lab->courseid;
 

@@ -193,7 +193,7 @@ final class escaping_test extends advanced_testcase {
             (new report_exporter())->export_batch($batch, (int) $batch->id, $format);
             $overview = ob_get_clean();
             ob_start();
-            (new report_exporter())->export_lab_detail($batch, $lab, (int) $batch->id, $format);
+            (new report_exporter())->export_lab_detail($lab, (int) $batch->id, $format);
             $detail = ob_get_clean();
 
             $this->assertStringContainsString('"<img src=x>"', $overview, $format);
