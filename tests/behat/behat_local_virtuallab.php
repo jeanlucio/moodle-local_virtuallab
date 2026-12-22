@@ -133,19 +133,30 @@ class behat_local_virtuallab extends behat_base {
     }
 
     /**
-     * Opens the delete link of a batch with a session key that is not the user's.
+     * Opens the delete link of a batch with a session key that is not the user's, and checks it is refused.
      *
-     * @When I open the delete link of the virtual lab batch :name with a forged session key
+     * Behat reports any page with an exception as a failed step, so the refusal is checked here
+     * and the browser is sent back to the management page before the step ends.
+     *
+     * @When I try the delete link of the virtual lab batch :name with a forged session key
      * @param string $name Batch name created earlier in the scenario.
+     * @throws \Exception If the page does not refuse the request.
      */
-    public function i_open_the_delete_link_with_a_forged_session_key(string $name): void {
+    public function i_try_the_delete_link_with_a_forged_session_key(string $name): void {
         $url = new moodle_url('/local/virtuallab/manage.php', [
             'action'        => 'deletebatch',
             'targetbatchid' => $this->get_batchid($name),
             'confirm'       => 1,
             'sesskey'       => 'forged',
         ]);
-        $this->execute('behat_general::i_visit', [$url->out_as_local_url(false)]);
+        $this->getSession()->visit($this->locate_path($url->out_as_local_url(false)));
+
+        $refusal = strstr(get_string('invalidsesskey', 'error'), '.', true);
+        if (strpos($this->getSession()->getPage()->getText(), $refusal) === false) {
+            throw new \Exception('The forged session key was not refused.');
+        }
+
+        $this->execute('behat_general::i_visit', ['/local/virtuallab/manage.php']);
     }
 
     /**

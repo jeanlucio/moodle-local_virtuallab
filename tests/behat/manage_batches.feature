@@ -42,6 +42,6 @@ Feature: Manage Virtual Lab batches
 
   Scenario: A forged session key does not delete a batch
     Given a virtual lab batch "Interface 2026/1" exists with teacher "teacher1" and 1 labs
-    When I open the delete link of the virtual lab batch "Interface 2026/1" with a forged session key
-    Then I should see "Your session has most likely timed out"
+    When I try the delete link of the virtual lab batch "Interface 2026/1" with a forged session key
+    Then I should see "Interface 2026/1"
     And the virtual lab batch "Interface 2026/1" should still exist
