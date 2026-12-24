@@ -20,6 +20,11 @@ Each batch lives in its own course subcategory, and its **responsible teachers m
 
 <p class="page-hint">👈 Use the sidebar to jump to any section on this page.</p>
 
+<div class="video-embed">
+  <iframe src="https://www.youtube-nocookie.com/embed/nDe3qhPU29M" title="Virtual Lab — Moodle Plugin Walkthrough (English)" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+</div>
+<p class="video-caption">🎬 <a href="https://youtu.be/nDe3qhPU29M" target="_blank" rel="noopener">Watch on YouTube (English)</a> · <a href="https://youtu.be/dVqBsCGE-jc" target="_blank" rel="noopener">Assistir em Português</a></p>
+
 ---
 
 <span id="features"></span>

@@ -30,6 +30,8 @@ deployment recommendation, roles and delegated access, settings, lifecycle maint
 full test suite (107 PHPUnit cases + a 10-scenario Behat suite), and security & privacy
 details.
 
+🎬 **[Video walkthrough (YouTube)](https://youtu.be/nDe3qhPU29M)** — quick 2.5-minute overview of the plugin ([also in Portuguese](https://youtu.be/dVqBsCGE-jc)).
+
 ### 📦 Requirements
 
 | Component | Version |
@@ -80,6 +82,8 @@ entrando nos cursos sem se inscrever — enquanto o administrador supervisiona t
 — funcionalidades, recomendação de implantação, papéis e acesso delegado, configurações,
 manutenção do ciclo de vida, a suíte completa de testes (107 casos PHPUnit + suíte Behat com
 10 cenários), e detalhes de segurança e privacidade.
+
+🎬 **[Vídeo demonstrativo (YouTube)](https://youtu.be/dVqBsCGE-jc)** — visão geral de 2,5 minutos do plugin ([também em inglês](https://youtu.be/nDe3qhPU29M)).
 
 ### 📦 Requisitos
 
